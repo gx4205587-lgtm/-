@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Noor Al-Hijrain</string>
+    <string name="app_subtitle">Holy Quran, Tafsir, Audio Recitations &amp; Prayer Times</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="auth_error_generic">Could not sign in. Please try again.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_quran">Quran</string>
+    <string name="nav_prayer">Prayer</string>
+    <string name="nav_azkar">Azkar</string>
+    <string name="nav_more">More</string>
+    <string name="content_desc_hero_banner">Emerald and gold Islamic archway banner</string>
+    <string name="content_desc_quran_header">Geometric emerald and gold Islamic header</string>
+    <string name="content_desc_azkar_banner">Serene golden sunrise over dunes</string>
+    <string name="content_desc_app_icon">Noor Al-Hijrain emblem</string>
+    <string name="notification_channel_prayer">Prayer &amp; Adhan Alerts</string>
+    <string name="notification_channel_reminder">Daily Quran Reminder</string>
+    <string name="daily_reminder_title">Your Daily Portion • Noor Al-Hijrain</string>
+    <string name="daily_reminder_body">Take a few peaceful minutes to read the Book of Allah today.</string>
+</resources>

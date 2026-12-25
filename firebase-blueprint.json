@@ -1,0 +1,637 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User reading progress, preferences, khatmah plan, and role metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "moderator", "admin"] },
+        "lastSurah": { "type": "integer" },
+        "lastAyah": { "type": "integer" },
+        "lastPage": { "type": "integer" },
+        "dailyGoalPages": { "type": "integer" },
+        "pagesReadToday": { "type": "integer" },
+        "totalPagesRead": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "khatmahTargetDays": { "type": "integer" },
+        "khatmahCompletedJuz": { "type": "array" },
+        "fontSizeSp": { "type": "integer" },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "language": { "type": "string", "enum": ["ar", "en", "fr", "tr", "ur", "id"] },
+        "selectedReciterId": { "type": "string" },
+        "selectedTranslationId": { "type": "string" },
+        "selectedTafsirId": { "type": "string" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderHour": { "type": "integer" },
+        "reminderMinute": { "type": "integer" },
+        "tasbihTotal": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "role", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Bookmarked Quran ayah saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "surahNumber": { "type": "integer" },
+        "surahNameAr": { "type": "string" },
+        "surahNameEn": { "type": "string" },
+        "ayahNumber": { "type": "integer" },
+        "ayahText": { "type": "string" },
+        "page": { "type": "integer" },
+        "juz": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "surahNumber", "ayahNumber", "ayahText", "createdAt", "updatedAt"]
+    },
+    "AzkarProgress": {
+      "title": "AzkarProgress",
+      "description": "Saved counter state for a specific zikr item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "count": { "type": "integer" },
+        "target": { "type": "integer" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "count", "target", "dateKey", "createdAt", "updatedAt"]
+    },
+    "ReadingLog": {
+      "title": "ReadingLog",
+      "description": "Daily reading statistics record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "pagesRead": { "type": "integer" },
+        "ayahsRead": { "type": "integer" },
+        "minutesSpent": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dateKey", "pagesRead", "ayahsRead", "createdAt", "updatedAt"]
+    },
+    "QuizResult": {
+      "title": "QuizResult",
+      "description": "Saved Quran memorization quiz score.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "surahNumber": { "type": "integer" },
+        "surahNameAr": { "type": "string" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "surahNumber", "score", "totalQuestions", "createdAt", "updatedAt"]
+    },
+    "ReciterEntry": {
+      "title": "ReciterEntry",
+      "description": "Admin-managed reciter edition metadata.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "style": { "type": "string" },
+        "riwayah": { "type": "string" },
+        "editionId": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "licenseInfo": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "bitrate": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "editionId", "active", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin broadcast notification message.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "bodyAr": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "category": { "type": "string" },
+        "published": { "type": "boolean" },
+        "targetAudience": { "type": "string", "enum": ["all", "ar", "en", "ramadan_reminders", "hifz_users", "hadramawt_users"] },
+        "scheduledDate": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "normal", "high"] },
+        "imageUrl": { "type": "string" },
+        "targetSection": { "type": "string" },
+        "scheduledTime": { "type": "string" },
+        "dedupeKey": { "type": "string" },
+        "deliveryStatus": { "type": "string", "enum": ["sent", "scheduled", "draft", "cancelled", "failed"] },
+        "cancelled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "titleEn", "bodyAr", "bodyEn", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "announcementAr": { "type": "string" },
+        "announcementEn": { "type": "string" },
+        "defaultReciterId": { "type": "string" },
+        "defaultTafsirId": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "enabledLanguages": { "type": "array" },
+        "seasonMode": { "type": "string", "enum": ["auto", "manual", "default"] },
+        "manualSeasonKey": { "type": "string" },
+        "ramadanStartDate": { "type": "string" },
+        "ramadanEndDate": { "type": "string" },
+        "ramadanConfirmed": { "type": "boolean" },
+        "imsakiyahApprovedMethodId": { "type": "string" },
+        "imsakOffsetMinutes": { "type": "integer" },
+        "imsakiyahMethodApproved": { "type": "boolean" },
+        "imsakiyahMethodNoteAr": { "type": "string" },
+        "imsakiyahMethodNoteEn": { "type": "string" },
+        "defaultPrayerMethodId": { "type": "string" },
+        "defaultAsrMadhabId": { "type": "string", "enum": ["shafi", "hanafi"] },
+        "defaultHighLatRuleId": { "type": "string" },
+        "defaultFajrOffset": { "type": "integer" },
+        "defaultMaghribOffset": { "type": "integer" },
+        "hijriDayOffset": { "type": "integer", "description": "Admin official Hijri date adjustment in days (-2 to +2)." },
+        "adhanDefaultModeId": { "type": "string", "enum": ["silent", "short", "adhan"] },
+        "adhanDefaultVoiceId": { "type": "string" },
+        "adhanDefaultFajrVoiceId": { "type": "string" },
+        "adhanDefaultShortToneId": { "type": "string" },
+        "adhanDefaultPreAlertMin": { "type": "integer" },
+        "adhanDefaultEnabledPrayers": { "type": "array" },
+        "adhanAudioCatalogVersion": { "type": "integer" },
+        "globalConfigVersion": { "type": "integer" },
+        "lastPublishedBy": { "type": "string" },
+        "weatherEnabled": { "type": "boolean" },
+        "weatherProvider": { "type": "string", "enum": ["open_meteo", "server_proxy"] },
+        "weatherRefreshMinutes": { "type": "integer" },
+        "weatherProxyUrl": { "type": "string" },
+        "weatherServerKeyConfigured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultReciterId", "defaultTafsirId", "maintenanceMode", "createdAt", "updatedAt"]
+    },
+    "IslamicSeason": {
+      "title": "IslamicSeason",
+      "description": "Admin-managed Islamic occasion theme, schedule, priority, motif, and greeting content.",
+      "type": "object",
+      "properties": {
+        "seasonKey": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "greetingAr": { "type": "string" },
+        "greetingEn": { "type": "string" },
+        "cardTitleAr": { "type": "string" },
+        "cardTitleEn": { "type": "string" },
+        "cardBodyAr": { "type": "string" },
+        "cardBodyEn": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "hijriMonth": { "type": "integer" },
+        "hijriStartDay": { "type": "integer" },
+        "hijriEndDay": { "type": "integer" },
+        "seasonDateType": { "type": "string", "enum": ["both", "gregorian", "hijri", "season", "friday", "manual"] },
+        "isWeeklyFriday": { "type": "boolean" },
+        "primaryHex": { "type": "string" },
+        "secondaryHex": { "type": "string" },
+        "backgroundLightHex": { "type": "string" },
+        "backgroundDarkHex": { "type": "string" },
+        "textPrimaryLightHex": { "type": "string" },
+        "textPrimaryDarkHex": { "type": "string" },
+        "heroStartHex": { "type": "string" },
+        "heroEndHex": { "type": "string" },
+        "motifStyle": { "type": "string", "enum": ["none", "crescent_lanterns", "stars_geometric", "kaaba_rays", "mosque_arch", "olive_minimal"] },
+        "navStyle": { "type": "string", "enum": ["classic", "floating_pill", "accent_bar"] },
+        "fontFamilyKey": { "type": "string", "enum": ["cairo", "amiri", "scheherazade"] },
+        "fontScale": { "type": "number" },
+        "iconStyle": { "type": "string", "enum": ["rounded", "outlined", "classic"] },
+        "animationStyle": { "type": "string", "enum": ["gentle", "sparkles", "crescent_glow", "none"] },
+        "cardStyle": { "type": "string", "enum": ["rounded", "elevated", "bordered"] },
+        "preferredDarkMode": { "type": "string", "enum": ["follow", "light", "dark"] },
+        "bannerImageUrl": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seasonKey", "nameAr", "nameEn", "enabled", "priority", "createdAt", "updatedAt"]
+    },
+    "CityEntry": {
+      "title": "CityEntry",
+      "description": "Admin-managed global city record with verified coordinates, IANA timezone, and default prayer calculation method.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "countryAr": { "type": "string" },
+        "countryEn": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "regionAr": { "type": "string" },
+        "regionEn": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "timeZoneId": { "type": "string" },
+        "defaultMethodId": { "type": "string", "enum": ["makkah", "mwl", "egypt", "isna", "karachi", "dubai", "qatar", "kuwait", "jordan", "diyanet", "singapore", "algeria", "morocco", "tunisia", "uoif", "tehran"] },
+        "source": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "countryAr", "countryEn", "countryCode", "latitude", "longitude", "timeZoneId", "defaultMethodId", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Per-section permission record for delegated admin moderators.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "permissions": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["permissions", "enabled", "createdAt", "updatedAt"]
+    },
+    "IslamicEvent": {
+      "title": "IslamicEvent",
+      "description": "Admin-managed Islamic calendar occasion and reminder entry.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "descriptionAr": { "type": "string" },
+        "descriptionEn": { "type": "string" },
+        "hijriMonth": { "type": "integer" },
+        "hijriDay": { "type": "integer" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "category": { "type": "string", "enum": ["fasting", "eid", "hajj", "dhikr", "general"] },
+        "linkedSeasonKey": { "type": "string" },
+        "published": { "type": "boolean" },
+        "notifyBeforeDays": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "titleEn", "hijriMonth", "hijriDay", "category", "published", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable audit trail entry for admin actions with optional undo snapshot.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "section": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetDocId": { "type": "string" },
+        "previousSnapshotJson": { "type": "string" },
+        "canUndo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "target", "createdAt", "updatedAt"]
+    },
+    "AdhanVoice": {
+      "title": "AdhanVoice",
+      "description": "Admin-managed Adhan muezzin, Fajr tone, or short alert audio metadata and versioning.",
+      "type": "object",
+      "properties": {
+        "nameAr": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "muezzinAr": { "type": "string" },
+        "muezzinEn": { "type": "string" },
+        "category": { "type": "string", "enum": ["standard", "fajr", "short"] },
+        "audioUrl": { "type": "string" },
+        "localAssetKey": { "type": "string" },
+        "version": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "fileSizeKb": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "isDefaultStandard": { "type": "boolean" },
+        "isDefaultFajr": { "type": "boolean" },
+        "isDefaultShort": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameAr", "nameEn", "category", "version", "active", "createdAt", "updatedAt"]
+    },
+    "AdhanErrorLog": {
+      "title": "AdhanErrorLog",
+      "description": "Diagnostic error report submitted when a device hits an Adhan scheduling or audio issue.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cityId": { "type": "string" },
+        "prayerKey": { "type": "string" },
+        "errorCode": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "androidApi": { "type": "integer" },
+        "canExactAlarm": { "type": "boolean" },
+        "hasNotifPermission": { "type": "boolean" },
+        "appVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "errorCode", "errorMessage", "createdAt", "updatedAt"]
+    },
+    "UserBackup": {
+      "title": "UserBackup",
+      "description": "Encrypted/JSON user progress snapshot owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "summary": { "type": "string" },
+        "itemsCount": { "type": "integer" },
+        "payloadJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "appVersion", "summary", "itemsCount", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "GroupKhatmah": {
+      "title": "GroupKhatmah",
+      "description": "Collaborative group Quran completion circle with shareable invite code and member Juz tracking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "targetDays": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "completedJuzCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "inviteCode", "ownerUid", "ownerName", "targetDays", "memberUids", "completedJuzCount", "status", "createdAt", "updatedAt"]
+    },
+    "KhatmahJuzClaim": {
+      "title": "KhatmahJuzClaim",
+      "description": "Claim and completion state of a specific Juz (1..30) in a GroupKhatmah.",
+      "type": "object",
+      "properties": {
+        "juzNumber": { "type": "integer" },
+        "claimedByUid": { "type": "string" },
+        "claimedByName": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["juzNumber", "claimedByUid", "claimedByName", "completed", "createdAt", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "User bug reports, Islamic text correction reports, and feature suggestions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "type": { "type": "string", "enum": ["content_error", "bug", "suggestion", "audio_issue"] },
+        "targetRef": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "in_review", "resolved", "dismissed"] },
+        "adminNote": { "type": "string" },
+        "resolvedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "EncyclopediaBook": {
+      "title": "EncyclopediaBook",
+      "description": "Admin-managed verified open-licensed Islamic library entry.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "authorAr": { "type": "string" },
+        "authorEn": { "type": "string" },
+        "categoryAr": { "type": "string" },
+        "descriptionAr": { "type": "string" },
+        "licenseInfo": { "type": "string" },
+        "licenseVerified": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "sourceUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "titleEn", "authorAr", "authorEn", "categoryAr", "descriptionAr", "licenseInfo", "licenseVerified", "published", "createdAt", "updatedAt"]
+    },
+    "WeatherAlert": {
+      "title": "WeatherAlert",
+      "description": "Admin-managed weather advisory explicitly marked as an app notice with expiration timestamp.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "messageAr": { "type": "string" },
+        "messageEn": { "type": "string" },
+        "alertType": { "type": "string", "enum": ["heavy_rain", "thunderstorm", "strong_wind", "heatwave", "cold_drop", "dust_fog", "official_advisory", "admin_advisory"] },
+        "severity": { "type": "string", "enum": ["low", "moderate", "high", "severe"] },
+        "regionCityId": { "type": "string" },
+        "regionNameAr": { "type": "string" },
+        "regionNameEn": { "type": "string" },
+        "active": { "type": "boolean" },
+        "isOfficial": { "type": "boolean" },
+        "sourceNoteAr": { "type": "string" },
+        "sourceNoteEn": { "type": "string" },
+        "issuedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleAr", "titleEn", "messageAr", "messageEn", "alertType", "severity", "regionCityId", "active", "isOfficial", "issuedAtMs", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "WeatherErrorLog": {
+      "title": "WeatherErrorLog",
+      "description": "Diagnostic error logs for weather provider outages or HTTP failures.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "cityId": { "type": "string" },
+        "provider": { "type": "string" },
+        "httpCode": { "type": "integer" },
+        "errorCode": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "provider", "errorCode", "errorMessage", "createdAt", "updatedAt"]
+    },
+    "WeatherAdminSecretMeta": {
+      "title": "WeatherAdminSecretMeta",
+      "description": "Admin-only weather server relay configuration metadata (never client-readable).",
+      "type": "object",
+      "properties": {
+        "providerName": { "type": "string" },
+        "serverProxyUrl": { "type": "string" },
+        "keyConfiguredOnServer": { "type": "boolean" },
+        "keyHintLabel": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerName", "keyConfiguredOnServer", "createdAt", "updatedAt"]
+    },
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Admin-managed release metadata, mandatory/optional update policy, SHA-256 verification hash, and official download/store links for Android & iOS.",
+      "type": "object",
+      "properties": {
+        "androidVersionName": { "type": "string" },
+        "androidVersionCode": { "type": "integer" },
+        "minSupportedVersionCode": { "type": "integer" },
+        "iosLatestVersion": { "type": "string" },
+        "iosMinSupportedVersion": { "type": "string" },
+        "releaseDate": { "type": "string" },
+        "featuresAr": { "type": "string" },
+        "featuresEn": { "type": "string" },
+        "changelogAr": { "type": "array", "items": { "type": "string" } },
+        "changelogEn": { "type": "array", "items": { "type": "string" } },
+        "androidApkUrl": { "type": "string" },
+        "androidApkSha256": { "type": "string" },
+        "androidApkSizeBytes": { "type": "integer" },
+        "googlePlayUrl": { "type": "string" },
+        "iosDirectUrl": { "type": "string" },
+        "appStoreUrl": { "type": "string" },
+        "mandatory": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["androidVersionName", "androidVersionCode", "mandatory", "published", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile, reading position, khatmah progress, and preferences."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User favorite ayahs and personal reflections."
+    },
+    "/users/{userId}/azkar_progress/{zikrId}": {
+      "schema": { "$ref": "#/entities/AzkarProgress" },
+      "description": "Per-zikr daily progress counters."
+    },
+    "/users/{userId}/reading_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ReadingLog" },
+      "description": "Daily reading statistics records."
+    },
+    "/users/{userId}/quiz_results/{resultId}": {
+      "schema": { "$ref": "#/entities/QuizResult" },
+      "description": "Quran memorization quiz results."
+    },
+    "/reciters/{reciterId}": {
+      "schema": { "$ref": "#/entities/ReciterEntry" },
+      "description": "Admin-managed Quran reciter catalog."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin-managed notifications and announcements."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global application configuration controlled by admins."
+    },
+    "/admin_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit log recording management changes."
+    },
+    "/islamic_seasons/{seasonId}": {
+      "schema": { "$ref": "#/entities/IslamicSeason" },
+      "description": "Cloud-managed Islamic occasion themes, schedules, priorities, and greetings."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/IslamicSeason" },
+      "description": "Central published global theme document (app_settings/theme). Public get for guests and signed-in users; admin-only write."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Delegated admin members and their per-section permission grants."
+    },
+    "/islamic_events/{eventId}": {
+      "schema": { "$ref": "#/entities/IslamicEvent" },
+      "description": "Cloud-managed Islamic calendar occasions."
+    },
+    "/cities/{cityId}": {
+      "schema": { "$ref": "#/entities/CityEntry" },
+      "description": "Cloud-managed global cities added by admins without app updates."
+    },
+    "/adhan_voices/{voiceId}": {
+      "schema": { "$ref": "#/entities/AdhanVoice" },
+      "description": "Admin-managed Adhan audio catalog, Fajr sounds, short tones, and version metadata."
+    },
+    "/adhan_error_logs/{errorId}": {
+      "schema": { "$ref": "#/entities/AdhanErrorLog" },
+      "description": "Device Adhan scheduling and notification error reports readable only by admins."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/UserBackup" },
+      "description": "Owner-only JSON backups of Quran, Hadith, Azkar, Zakat, and Khatmah data."
+    },
+    "/group_khatmahs/{khatmahId}": {
+      "schema": { "$ref": "#/entities/GroupKhatmah" },
+      "description": "Collaborative Group Khatmah circles."
+    },
+    "/group_khatmahs/{khatmahId}/juz_claims/{juzId}": {
+      "schema": { "$ref": "#/entities/KhatmahJuzClaim" },
+      "description": "Per-Juz claim & completion documents within a Group Khatmah."
+    },
+    "/user_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User reports & suggestions triaged by Admins."
+    },
+    "/encyclopedia_books/{bookId}": {
+      "schema": { "$ref": "#/entities/EncyclopediaBook" },
+      "description": "Admin-managed verified open-licensed Islamic Library entries."
+    },
+    "/weather_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/WeatherAlert" },
+      "description": "Admin-published weather advisories explicitly labeled as app notices with expiration timestamps."
+    },
+    "/weather_error_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WeatherErrorLog" },
+      "description": "Weather provider connection diagnostics readable by weather admins."
+    },
+    "/weather_admin_secrets/{docId}": {
+      "schema": { "$ref": "#/entities/WeatherAdminSecretMeta" },
+      "description": "Admin-only weather API server-relay configuration metadata."
+    },
+    "/app_releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Admin-controlled app update metadata, mandatory gates, and official store/direct links."
+    }
+  }
+}

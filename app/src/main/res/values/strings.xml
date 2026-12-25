@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">نور الهجرين</string>
+    <string name="app_subtitle">القرآن الكريم والتفسير والتلاوات ومواقيت الصلاة</string>
+    <string name="sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="auth_error_generic">تعذّر تسجيل الدخول، يرجى المحاولة مرة أخرى.</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_quran">المصحف</string>
+    <string name="nav_prayer">الصلاة</string>
+    <string name="nav_azkar">الأذكار</string>
+    <string name="nav_more">المزيد</string>
+    <string name="content_desc_hero_banner">بوابة إسلامية زمردية وذهبية</string>
+    <string name="content_desc_quran_header">زخرفة هندسية إسلامية بالزمرد والذهب</string>
+    <string name="content_desc_azkar_banner">شروق هادئ على الكثبان الذهبية</string>
+    <string name="content_desc_app_icon">شعار نور الهجرين</string>
+    <string name="notification_channel_prayer">تنبيهات الصلاة والأذان</string>
+    <string name="notification_channel_reminder">تذكير القراءة اليومي</string>
+    <string name="daily_reminder_title">وردك اليومي من نور الهجرين</string>
+    <string name="daily_reminder_body">لا تنسَ قراءة وردك اليومي من كتاب الله تعالى.</string>
+</resources>

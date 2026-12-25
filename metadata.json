@@ -1,0 +1,6 @@
+{
+  "name": "نور الهجرين",
+  "description": "نور الهجرين – Noor Al-Hijrain: تطبيق قرآن كريم إسلامي متكامل يضم المصحف بالرسم العثماني والتفسير والتلاوات والإذاعة الإسلامية ومواقيت الصلاة والقبلة والأذكار وجدول الختمة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

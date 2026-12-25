@@ -1,0 +1,2046 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        'email' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'gx4205587@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        (!('enabled' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true)
+      );
+    }
+
+    function hasSectionPermission(section) {
+      return isBootstrapAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        (!('enabled' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true) &&
+        (!('permissions' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+          'all' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions ||
+          section in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.permissions)
+      );
+    }
+
+    function isSuperAdmin() {
+      return hasSectionPermission('users');
+    }
+
+    function isValidAdminMember(data) {
+      return data.enabled is bool &&
+        data.permissions is list && data.permissions.size() <= 25 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.role in ['user', 'moderator', 'editor', 'admin'] &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('lastSurah' in data) || (data.lastSurah is int && data.lastSurah >= 1 && data.lastSurah <= 114)) &&
+        (!('lastAyah' in data) || (data.lastAyah is int && data.lastAyah >= 1 && data.lastAyah <= 286)) &&
+        (!('lastPage' in data) || (data.lastPage is int && data.lastPage >= 1 && data.lastPage <= 604)) &&
+        (!('dailyGoalPages' in data) || (data.dailyGoalPages is int && data.dailyGoalPages >= 1 && data.dailyGoalPages <= 100)) &&
+        (!('pagesReadToday' in data) || (data.pagesReadToday is int && data.pagesReadToday >= 0 && data.pagesReadToday <= 604)) &&
+        (!('totalPagesRead' in data) || (data.totalPagesRead is int && data.totalPagesRead >= 0 && data.totalPagesRead <= 1000000)) &&
+        (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000)) &&
+        (!('khatmahTargetDays' in data) || (data.khatmahTargetDays is int && data.khatmahTargetDays >= 1 && data.khatmahTargetDays <= 365)) &&
+        (!('khatmahCompletedJuz' in data) || (data.khatmahCompletedJuz is list && data.khatmahCompletedJuz.size() <= 30 && (data.khatmahCompletedJuz.size() == 0 || data.khatmahCompletedJuz[0] is int))) &&
+        (!('fontSizeSp' in data) || (data.fontSizeSp is int && data.fontSizeSp >= 16 && data.fontSizeSp <= 44)) &&
+        (!('themeMode' in data) || data.themeMode in ['system', 'light', 'dark']) &&
+        (!('language' in data) || data.language in ['ar', 'en', 'fr', 'tr', 'ur', 'id']) &&
+        (!('selectedReciterId' in data) || (data.selectedReciterId is string && data.selectedReciterId.size() <= 80)) &&
+        (!('selectedTranslationId' in data) || (data.selectedTranslationId is string && data.selectedTranslationId.size() <= 80)) &&
+        (!('selectedTafsirId' in data) || (data.selectedTafsirId is string && data.selectedTafsirId.size() <= 80)) &&
+        (!('reminderEnabled' in data) || data.reminderEnabled is bool) &&
+        (!('reminderHour' in data) || (data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23)) &&
+        (!('reminderMinute' in data) || (data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59)) &&
+        (!('tasbihTotal' in data) || (data.tasbihTotal is int && data.tasbihTotal >= 0 && data.tasbihTotal <= 100000000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookmark(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.surahNumber is int && data.surahNumber >= 1 && data.surahNumber <= 114 &&
+        data.ayahNumber is int && data.ayahNumber >= 1 && data.ayahNumber <= 286 &&
+        data.ayahText is string && data.ayahText.size() >= 1 && data.ayahText.size() <= 4000 &&
+        (!('surahNameAr' in data) || (data.surahNameAr is string && data.surahNameAr.size() <= 100)) &&
+        (!('surahNameEn' in data) || (data.surahNameEn is string && data.surahNameEn.size() <= 100)) &&
+        (!('page' in data) || (data.page is int && data.page >= 1 && data.page <= 604)) &&
+        (!('juz' in data) || (data.juz is int && data.juz >= 1 && data.juz <= 30)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAzkarProgress(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.count is int && data.count >= 0 && data.count <= 10000 &&
+        data.target is int && data.target >= 1 && data.target <= 10000 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReadingLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.pagesRead is int && data.pagesRead >= 0 && data.pagesRead <= 604 &&
+        data.ayahsRead is int && data.ayahsRead >= 0 && data.ayahsRead <= 6236 &&
+        (!('minutesSpent' in data) || (data.minutesSpent is int && data.minutesSpent >= 0 && data.minutesSpent <= 1440)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidQuizResult(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.surahNumber is int && data.surahNumber >= 0 && data.surahNumber <= 114 &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+        (!('surahNameAr' in data) || (data.surahNameAr is string && data.surahNameAr.size() <= 100)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAudioFormat(f) {
+      return f in ['mp3', 'm4a', 'aac', 'opus'];
+    }
+
+    function isValidQualityBitrate(b) {
+      return b is int && b >= 0 && b <= 320;
+    }
+
+    function isValidEpisodeHttpsUrlOrEmpty(u) {
+      return u is string && u.size() <= 600 && (u == '' || u.matches('^https://.*'));
+    }
+
+    function isValidReciter(data) {
+      return data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.editionId is string && data.editionId.size() >= 1 && data.editionId.size() <= 80 &&
+        data.active is bool &&
+        (!('style' in data) || (data.style is string && data.style.size() <= 80)) &&
+        (!('riwayah' in data) || (data.riwayah is string && data.riwayah.size() <= 100)) &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500 && (data.sourceUrl == '' || data.sourceUrl.matches('^https://.*')))) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500 && (data.photoUrl == '' || data.photoUrl.matches('^https://.*')))) &&
+        (!('licenseInfo' in data) || (data.licenseInfo is string && data.licenseInfo.size() <= 200)) &&
+        (!('verified' in data) || data.verified is bool) &&
+        (!('bitrate' in data) || (data.bitrate is int && data.bitrate >= 32 && data.bitrate <= 320)) &&
+        (!('lowQualityUrl' in data) || isValidHttpsUrlOrEmpty(data.lowQualityUrl)) &&
+        (!('mediumQualityUrl' in data) || isValidHttpsUrlOrEmpty(data.mediumQualityUrl)) &&
+        (!('highQualityUrl' in data) || isValidHttpsUrlOrEmpty(data.highQualityUrl)) &&
+        (!('lowBitrate' in data) || isValidQualityBitrate(data.lowBitrate)) &&
+        (!('mediumBitrate' in data) || isValidQualityBitrate(data.mediumBitrate)) &&
+        (!('highBitrate' in data) || isValidQualityBitrate(data.highBitrate)) &&
+        (!('audioFormat' in data) || isValidAudioFormat(data.audioFormat)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTimeOrEmpty(t) {
+      return t is string && (t == '' || t.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
+    }
+
+    function isValidHttpsUrlOrEmpty(u) {
+      return u is string && u.size() <= 500 && (u == '' || u.matches('^https://.*'));
+    }
+
+    function isValidAnnouncement(data) {
+      return data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 150 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 150 &&
+        data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 1000 &&
+        data.bodyEn is string && data.bodyEn.size() >= 1 && data.bodyEn.size() <= 1000 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
+        (!('published' in data) || data.published is bool) &&
+        (!('targetAudience' in data) || data.targetAudience in ['all', 'ar', 'en', 'ramadan_reminders', 'hifz_users', 'hadramawt_users']) &&
+        (!('scheduledDate' in data) || isValidIsoDateOrEmpty(data.scheduledDate)) &&
+        (!('priority' in data) || data.priority in ['low', 'normal', 'high']) &&
+        (!('imageUrl' in data) || isValidHttpsUrlOrEmpty(data.imageUrl)) &&
+        (!('targetSection' in data) || (data.targetSection is string && data.targetSection.size() <= 50)) &&
+        (!('scheduledTime' in data) || isValidTimeOrEmpty(data.scheduledTime)) &&
+        (!('dedupeKey' in data) || (data.dedupeKey is string && data.dedupeKey.size() <= 128)) &&
+        (!('deliveryStatus' in data) || data.deliveryStatus in ['sent', 'scheduled', 'draft', 'cancelled', 'failed']) &&
+        (!('cancelled' in data) || data.cancelled is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCalcMethodIdOrEmpty(m) {
+      return m is string && (m == '' || m in ['makkah', 'mwl', 'egypt', 'isna', 'karachi', 'dubai', 'qatar', 'kuwait', 'jordan', 'diyanet', 'singapore', 'algeria', 'morocco', 'tunisia', 'uoif', 'tehran']);
+    }
+
+    function isValidAppConfig(data) {
+      return data.defaultReciterId is string && data.defaultReciterId.size() >= 1 && data.defaultReciterId.size() <= 80 &&
+        data.defaultTafsirId is string && data.defaultTafsirId.size() >= 1 && data.defaultTafsirId.size() <= 80 &&
+        data.maintenanceMode is bool &&
+        (!('announcementAr' in data) || (data.announcementAr is string && data.announcementAr.size() <= 500)) &&
+        (!('announcementEn' in data) || (data.announcementEn is string && data.announcementEn.size() <= 500)) &&
+        (!('enabledLanguages' in data) || (data.enabledLanguages is list && data.enabledLanguages.size() <= 10 && (data.enabledLanguages.size() == 0 || data.enabledLanguages[0] is string))) &&
+        (!('seasonMode' in data) || data.seasonMode in ['auto', 'manual', 'default']) &&
+        (!('manualSeasonKey' in data) || (data.manualSeasonKey is string && data.manualSeasonKey.size() <= 60)) &&
+        (!('ramadanStartDate' in data) || isValidIsoDateOrEmpty(data.ramadanStartDate)) &&
+        (!('ramadanEndDate' in data) || isValidIsoDateOrEmpty(data.ramadanEndDate)) &&
+        (!('ramadanConfirmed' in data) || data.ramadanConfirmed is bool) &&
+        (!('imsakiyahApprovedMethodId' in data) || isValidCalcMethodIdOrEmpty(data.imsakiyahApprovedMethodId)) &&
+        (!('imsakOffsetMinutes' in data) || (data.imsakOffsetMinutes is int && data.imsakOffsetMinutes >= 5 && data.imsakOffsetMinutes <= 25)) &&
+        (!('imsakiyahMethodApproved' in data) || data.imsakiyahMethodApproved is bool) &&
+        (!('imsakiyahMethodNoteAr' in data) || (data.imsakiyahMethodNoteAr is string && data.imsakiyahMethodNoteAr.size() <= 240)) &&
+        (!('imsakiyahMethodNoteEn' in data) || (data.imsakiyahMethodNoteEn is string && data.imsakiyahMethodNoteEn.size() <= 240)) &&
+        (!('defaultPrayerMethodId' in data) || isValidCalcMethodIdOrEmpty(data.defaultPrayerMethodId)) &&
+        (!('defaultAsrMadhabId' in data) || data.defaultAsrMadhabId in ['shafi', 'hanafi']) &&
+        (!('defaultHighLatRuleId' in data) || data.defaultHighLatRuleId in ['auto', 'none', 'one_seventh', 'middle_of_night', 'angle_based']) &&
+        (!('defaultFajrOffset' in data) || (data.defaultFajrOffset is int && data.defaultFajrOffset >= -30 && data.defaultFajrOffset <= 30)) &&
+        (!('defaultMaghribOffset' in data) || (data.defaultMaghribOffset is int && data.defaultMaghribOffset >= -30 && data.defaultMaghribOffset <= 30)) &&
+        (!('hijriDayOffset' in data) || (data.hijriDayOffset is int && data.hijriDayOffset >= -2 && data.hijriDayOffset <= 2)) &&
+        (!('adhanDefaultModeId' in data) || data.adhanDefaultModeId in ['silent', 'short', 'adhan']) &&
+        (!('adhanDefaultVoiceId' in data) || (data.adhanDefaultVoiceId is string && data.adhanDefaultVoiceId.size() <= 80)) &&
+        (!('adhanDefaultFajrVoiceId' in data) || (data.adhanDefaultFajrVoiceId is string && data.adhanDefaultFajrVoiceId.size() <= 80)) &&
+        (!('adhanDefaultShortToneId' in data) || (data.adhanDefaultShortToneId is string && data.adhanDefaultShortToneId.size() <= 80)) &&
+        (!('adhanDefaultPreAlertMin' in data) || (data.adhanDefaultPreAlertMin is int && data.adhanDefaultPreAlertMin in [0, 5, 10, 15])) &&
+        (!('adhanDefaultEnabledPrayers' in data) || (data.adhanDefaultEnabledPrayers is list && data.adhanDefaultEnabledPrayers.size() <= 5)) &&
+        (!('adhanAudioCatalogVersion' in data) || (data.adhanAudioCatalogVersion is int && data.adhanAudioCatalogVersion >= 1 && data.adhanAudioCatalogVersion <= 1000000)) &&
+        (!('globalConfigVersion' in data) || (data.globalConfigVersion is int && data.globalConfigVersion >= 1 && data.globalConfigVersion <= 100000000)) &&
+        (!('lastPublishedBy' in data) || (data.lastPublishedBy is string && data.lastPublishedBy.size() <= 200)) &&
+        (!('weatherEnabled' in data) || data.weatherEnabled is bool) &&
+        (!('weatherProvider' in data) || data.weatherProvider in ['open_meteo', 'server_proxy']) &&
+        (!('weatherRefreshMinutes' in data) || (data.weatherRefreshMinutes is int && data.weatherRefreshMinutes >= 15 && data.weatherRefreshMinutes <= 360)) &&
+        (!('weatherProxyUrl' in data) || isValidHttpsUrlOrEmpty(data.weatherProxyUrl)) &&
+        (!('weatherServerKeyConfigured' in data) || data.weatherServerKeyConfigured is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidIslamicEvent(data) {
+      return data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 120 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 120 &&
+        (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 600)) &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 600)) &&
+        data.hijriMonth is int && data.hijriMonth >= 1 && data.hijriMonth <= 12 &&
+        data.hijriDay is int && data.hijriDay >= 1 && data.hijriDay <= 30 &&
+        (!('startDate' in data) || isValidIsoDateOrEmpty(data.startDate)) &&
+        (!('endDate' in data) || isValidIsoDateOrEmpty(data.endDate)) &&
+        data.category in ['fasting', 'eid', 'hajj', 'dhikr', 'general'] &&
+        (!('linkedSeasonKey' in data) || (data.linkedSeasonKey is string && data.linkedSeasonKey.size() <= 60)) &&
+        data.published is bool &&
+        (!('notifyBeforeDays' in data) || (data.notifyBeforeDays is int && data.notifyBeforeDays >= 0 && data.notifyBeforeDays <= 30)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHexColor(c) {
+      return c is string && c.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidIsoDateOrEmpty(d) {
+      return d is string && (d == '' || d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidIslamicSeason(data) {
+      return data.seasonKey is string && data.seasonKey.size() >= 1 && data.seasonKey.size() <= 60 &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
+        data.enabled is bool &&
+        data.priority is int && data.priority >= 0 && data.priority <= 1000 &&
+        (!('greetingAr' in data) || (data.greetingAr is string && data.greetingAr.size() <= 220)) &&
+        (!('greetingEn' in data) || (data.greetingEn is string && data.greetingEn.size() <= 220)) &&
+        (!('cardTitleAr' in data) || (data.cardTitleAr is string && data.cardTitleAr.size() <= 120)) &&
+        (!('cardTitleEn' in data) || (data.cardTitleEn is string && data.cardTitleEn.size() <= 120)) &&
+        (!('cardBodyAr' in data) || (data.cardBodyAr is string && data.cardBodyAr.size() <= 400)) &&
+        (!('cardBodyEn' in data) || (data.cardBodyEn is string && data.cardBodyEn.size() <= 400)) &&
+        (!('startDate' in data) || isValidIsoDateOrEmpty(data.startDate)) &&
+        (!('endDate' in data) || isValidIsoDateOrEmpty(data.endDate)) &&
+        (!('startTime' in data) || isValidTimeOrEmpty(data.startTime)) &&
+        (!('endTime' in data) || isValidTimeOrEmpty(data.endTime)) &&
+        (!('hijriMonth' in data) || (data.hijriMonth is int && data.hijriMonth >= 0 && data.hijriMonth <= 12)) &&
+        (!('hijriStartDay' in data) || (data.hijriStartDay is int && data.hijriStartDay >= 0 && data.hijriStartDay <= 30)) &&
+        (!('hijriEndDay' in data) || (data.hijriEndDay is int && data.hijriEndDay >= 0 && data.hijriEndDay <= 30)) &&
+        (!('seasonDateType' in data) || data.seasonDateType in ['both', 'gregorian', 'hijri', 'season', 'friday', 'manual']) &&
+        (!('isWeeklyFriday' in data) || data.isWeeklyFriday is bool) &&
+        (!('primaryHex' in data) || isValidHexColor(data.primaryHex)) &&
+        (!('secondaryHex' in data) || isValidHexColor(data.secondaryHex)) &&
+        (!('backgroundLightHex' in data) || isValidHexColor(data.backgroundLightHex)) &&
+        (!('backgroundDarkHex' in data) || isValidHexColor(data.backgroundDarkHex)) &&
+        (!('textPrimaryLightHex' in data) || isValidHexColor(data.textPrimaryLightHex)) &&
+        (!('textPrimaryDarkHex' in data) || isValidHexColor(data.textPrimaryDarkHex)) &&
+        (!('heroStartHex' in data) || isValidHexColor(data.heroStartHex)) &&
+        (!('heroEndHex' in data) || isValidHexColor(data.heroEndHex)) &&
+        (!('motifStyle' in data) || data.motifStyle in ['none', 'crescent_lanterns', 'stars_geometric', 'kaaba_rays', 'mosque_arch', 'olive_minimal']) &&
+        (!('navStyle' in data) || data.navStyle in ['classic', 'floating_pill', 'accent_bar']) &&
+        (!('fontFamilyKey' in data) || data.fontFamilyKey in ['cairo', 'amiri', 'scheherazade']) &&
+        (!('fontScale' in data) || (data.fontScale is number && data.fontScale >= 0.85 && data.fontScale <= 1.35)) &&
+        (!('iconStyle' in data) || data.iconStyle in ['rounded', 'outlined', 'classic']) &&
+        (!('animationStyle' in data) || data.animationStyle in ['gentle', 'sparkles', 'crescent_glow', 'none']) &&
+        (!('cardStyle' in data) || data.cardStyle in ['rounded', 'elevated', 'bordered']) &&
+        (!('preferredDarkMode' in data) || data.preferredDarkMode in ['follow', 'light', 'dark']) &&
+        (!('bannerImageUrl' in data) || isValidHttpsUrlOrEmpty(data.bannerImageUrl)) &&
+        (!('logoUrl' in data) || isValidHttpsUrlOrEmpty(data.logoUrl)) &&
+        (!('cardSurfaceLightHex' in data) || (data.cardSurfaceLightHex is string && (data.cardSurfaceLightHex == '' || isValidHexColor(data.cardSurfaceLightHex)))) &&
+        (!('cardSurfaceDarkHex' in data) || (data.cardSurfaceDarkHex is string && (data.cardSurfaceDarkHex == '' || isValidHexColor(data.cardSurfaceDarkHex)))) &&
+        (!('fontWeightKey' in data) || data.fontWeightKey in ['normal', 'medium', 'bold']) &&
+        (!('cornerRadiusDp' in data) || (data.cornerRadiusDp is int && data.cornerRadiusDp >= 8 && data.cornerRadiusDp <= 32)) &&
+        (!('cardElevationDp' in data) || (data.cardElevationDp is int && data.cardElevationDp >= 0 && data.cardElevationDp <= 12)) &&
+        (!('cardOpacity' in data) || (data.cardOpacity is number && data.cardOpacity >= 0.75 && data.cardOpacity <= 1.0)) &&
+        (!('mushafBgHex' in data) || (data.mushafBgHex is string && (data.mushafBgHex == '' || isValidHexColor(data.mushafBgHex)))) &&
+        (!('prayerCardAccentHex' in data) || (data.prayerCardAccentHex is string && (data.prayerCardAccentHex == '' || isValidHexColor(data.prayerCardAccentHex)))) &&
+        (!('isCustomTheme' in data) || data.isCustomTheme is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isSuperAdmin() && isValidAdminMember(incoming()) &&
+        incoming().keys().hasAll(['permissions', 'enabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['email', 'displayName', 'permissions', 'enabled', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(adminUid) && isSuperAdmin() && isValidAdminMember(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'permissions', 'enabled', 'updatedAt']);
+      allow delete: if isValidId(adminUid) && isSuperAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'user' &&
+        incoming().keys().hasAll(['userId', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'role', 'lastSurah', 'lastAyah', 'lastPage',
+          'dailyGoalPages', 'pagesReadToday', 'totalPagesRead', 'streakDays',
+          'khatmahTargetDays', 'khatmahCompletedJuz', 'fontSizeSp', 'themeMode', 'language',
+          'selectedReciterId', 'selectedTranslationId', 'selectedTafsirId',
+          'reminderEnabled', 'reminderHour', 'reminderMinute', 'tasbihTotal',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().role == existing().role &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'lastSurah', 'lastAyah', 'lastPage',
+            'dailyGoalPages', 'pagesReadToday', 'totalPagesRead', 'streakDays',
+            'khatmahTargetDays', 'khatmahCompletedJuz', 'fontSizeSp', 'themeMode', 'language',
+            'selectedReciterId', 'selectedTranslationId', 'selectedTafsirId',
+            'reminderEnabled', 'reminderHour', 'reminderMinute', 'tasbihTotal', 'updatedAt'
+          ])) ||
+        (isSuperAdmin() &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+      );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(bookmarkId) &&
+          isOwner(userId) && isValidBookmark(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'surahNumber', 'ayahNumber', 'ayahText', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'surahNumber', 'surahNameAr', 'surahNameEn', 'ayahNumber', 'ayahText', 'page', 'juz', 'note', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(bookmarkId) &&
+          isValidBookmark(incoming()) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+      }
+
+      match /azkar_progress/{zikrId} {
+        allow get: if isValidId(userId) && isValidId(zikrId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(zikrId) &&
+          isOwner(userId) && isValidAzkarProgress(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'category', 'count', 'target', 'dateKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'count', 'target', 'dateKey', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(zikrId) &&
+          isValidAzkarProgress(incoming()) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'target', 'dateKey', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(zikrId) && isOwner(userId);
+      }
+
+      match /reading_logs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(logId) &&
+          isOwner(userId) && isValidReadingLog(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'dateKey', 'pagesRead', 'ayahsRead', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'dateKey', 'pagesRead', 'ayahsRead', 'minutesSpent', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(logId) &&
+          isValidReadingLog(incoming()) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['pagesRead', 'ayahsRead', 'minutesSpent', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      match /quiz_results/{resultId} {
+        allow get: if isValidId(userId) && isValidId(resultId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(resultId) &&
+          isOwner(userId) && isValidQuizResult(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'surahNumber', 'score', 'totalQuestions', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'surahNumber', 'surahNameAr', 'score', 'totalQuestions', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(resultId) &&
+          isValidQuizResult(incoming()) && isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['score', 'totalQuestions', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(resultId) && isOwner(userId);
+      }
+
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(backupId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().appVersion is string && incoming().appVersion.size() >= 1 && incoming().appVersion.size() <= 32 &&
+          incoming().summary is string && incoming().summary.size() >= 1 && incoming().summary.size() <= 240 &&
+          incoming().itemsCount is int && incoming().itemsCount >= 0 && incoming().itemsCount <= 50000 &&
+          incoming().payloadJson is string && incoming().payloadJson.size() >= 2 && incoming().payloadJson.size() <= 500000 &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().keys().hasAll(['userId', 'appVersion', 'summary', 'itemsCount', 'payloadJson', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'appVersion', 'summary', 'itemsCount', 'payloadJson', 'createdAt', 'updatedAt']);
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(deviceId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().deviceId == deviceId &&
+          incoming().deviceName is string && incoming().deviceName.size() >= 1 && incoming().deviceName.size() <= 120 &&
+          incoming().platform in ['android', 'ios', 'web'] &&
+          incoming().appVersion is string && incoming().appVersion.size() >= 1 && incoming().appVersion.size() <= 32 &&
+          incoming().lastActiveAtMs is int && incoming().lastActiveAtMs >= 0 &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().keys().hasAll(['userId', 'deviceId', 'deviceName', 'platform', 'appVersion', 'lastActiveAtMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'deviceId', 'deviceName', 'platform', 'appVersion', 'lastActiveAtMs', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(deviceId) &&
+          isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().deviceName is string && incoming().deviceName.size() >= 1 && incoming().deviceName.size() <= 120 &&
+          incoming().platform in ['android', 'ios', 'web'] &&
+          incoming().appVersion is string && incoming().appVersion.size() >= 1 && incoming().appVersion.size() <= 32 &&
+          incoming().lastActiveAtMs is int && incoming().lastActiveAtMs >= 0 &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'platform', 'appVersion', 'lastActiveAtMs', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+      }
+
+      match /home_layout/{layoutId} {
+        allow get: if isValidId(userId) && isValidId(layoutId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(layoutId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().configJson is string && incoming().configJson.size() >= 2 && incoming().configJson.size() <= 30000 &&
+          incoming().templateKey is string && incoming().templateKey.size() >= 1 && incoming().templateKey.size() <= 60 &&
+          incoming().clientUpdatedAtMs is int && incoming().clientUpdatedAtMs >= 0 &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().keys().hasAll(['userId', 'configJson', 'templateKey', 'clientUpdatedAtMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'configJson', 'templateKey', 'clientUpdatedAtMs', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(layoutId) &&
+          isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().configJson is string && incoming().configJson.size() >= 2 && incoming().configJson.size() <= 30000 &&
+          incoming().templateKey is string && incoming().templateKey.size() >= 1 && incoming().templateKey.size() <= 60 &&
+          incoming().clientUpdatedAtMs is int && incoming().clientUpdatedAtMs >= 0 &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['configJson', 'templateKey', 'clientUpdatedAtMs', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(layoutId) && isOwner(userId);
+      }
+    }
+
+    match /reciters/{reciterId} {
+      allow get: if isValidId(reciterId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(reciterId) && hasSectionPermission('reciters') &&
+        isValidReciter(incoming()) &&
+        incoming().keys().hasAll(['nameAr', 'nameEn', 'editionId', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'nameAr', 'nameEn', 'style', 'riwayah', 'editionId',
+          'sourceUrl', 'photoUrl', 'licenseInfo', 'verified',
+          'bitrate', 'active',
+          'lowQualityUrl', 'mediumQualityUrl', 'highQualityUrl',
+          'lowBitrate', 'mediumBitrate', 'highBitrate', 'audioFormat',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(reciterId) && isValidReciter(incoming()) &&
+        hasSectionPermission('reciters') &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr', 'nameEn', 'style', 'riwayah', 'editionId',
+          'sourceUrl', 'photoUrl', 'licenseInfo', 'verified',
+          'bitrate', 'active',
+          'lowQualityUrl', 'mediumQualityUrl', 'highQualityUrl',
+          'lowBitrate', 'mediumBitrate', 'highBitrate', 'audioFormat',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(reciterId) && hasSectionPermission('reciters');
+    }
+
+    match /announcements/{annId} {
+      allow get: if isValidId(annId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(annId) && hasSectionPermission('notifications') &&
+        isValidAnnouncement(incoming()) &&
+        incoming().keys().hasAll(['titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'category',
+          'published', 'targetAudience', 'scheduledDate', 'priority',
+          'imageUrl', 'targetSection', 'scheduledTime', 'dedupeKey',
+          'deliveryStatus', 'cancelled', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(annId) && isValidAnnouncement(incoming()) &&
+        hasSectionPermission('notifications') &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'category',
+          'published', 'targetAudience', 'scheduledDate', 'priority',
+          'imageUrl', 'targetSection', 'scheduledTime', 'dedupeKey',
+          'deliveryStatus', 'cancelled', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(annId) && hasSectionPermission('notifications');
+    }
+
+    function canWriteAppConfig() {
+      return hasSectionPermission('prayer') ||
+        hasSectionPermission('adhan_manager') ||
+        hasSectionPermission('ramadan_countdown') ||
+        hasSectionPermission('imsakiyah') ||
+        hasSectionPermission('themes') ||
+        hasSectionPermission('weather') ||
+        hasSectionPermission('users');
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(configId) && canWriteAppConfig() &&
+        isValidAppConfig(incoming()) &&
+        incoming().keys().hasAll(['defaultReciterId', 'defaultTafsirId', 'maintenanceMode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'announcementAr', 'announcementEn', 'defaultReciterId', 'defaultTafsirId',
+          'maintenanceMode', 'enabledLanguages', 'seasonMode', 'manualSeasonKey',
+          'ramadanStartDate', 'ramadanEndDate', 'ramadanConfirmed',
+          'imsakiyahApprovedMethodId', 'imsakOffsetMinutes', 'imsakiyahMethodApproved',
+          'imsakiyahMethodNoteAr', 'imsakiyahMethodNoteEn',
+          'defaultPrayerMethodId', 'defaultAsrMadhabId', 'defaultHighLatRuleId',
+          'defaultFajrOffset', 'defaultMaghribOffset', 'hijriDayOffset',
+          'adhanDefaultModeId', 'adhanDefaultVoiceId', 'adhanDefaultFajrVoiceId',
+          'adhanDefaultShortToneId', 'adhanDefaultPreAlertMin', 'adhanDefaultEnabledPrayers',
+          'adhanAudioCatalogVersion', 'globalConfigVersion', 'lastPublishedBy',
+          'weatherEnabled', 'weatherProvider', 'weatherRefreshMinutes',
+          'weatherProxyUrl', 'weatherServerKeyConfigured',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(configId) && isValidAppConfig(incoming()) &&
+        canWriteAppConfig() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'announcementAr', 'announcementEn', 'defaultReciterId', 'defaultTafsirId',
+          'maintenanceMode', 'enabledLanguages', 'seasonMode', 'manualSeasonKey',
+          'ramadanStartDate', 'ramadanEndDate', 'ramadanConfirmed',
+          'imsakiyahApprovedMethodId', 'imsakOffsetMinutes', 'imsakiyahMethodApproved',
+          'imsakiyahMethodNoteAr', 'imsakiyahMethodNoteEn',
+          'defaultPrayerMethodId', 'defaultAsrMadhabId', 'defaultHighLatRuleId',
+          'defaultFajrOffset', 'defaultMaghribOffset', 'hijriDayOffset',
+          'adhanDefaultModeId', 'adhanDefaultVoiceId', 'adhanDefaultFajrVoiceId',
+          'adhanDefaultShortToneId', 'adhanDefaultPreAlertMin', 'adhanDefaultEnabledPrayers',
+          'adhanAudioCatalogVersion', 'globalConfigVersion', 'lastPublishedBy',
+          'weatherEnabled', 'weatherProvider', 'weatherRefreshMinutes',
+          'weatherProxyUrl', 'weatherServerKeyConfigured',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(configId) && isSuperAdmin();
+    }
+
+    match /islamic_seasons/{seasonId} {
+      allow get: if isValidId(seasonId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(seasonId) && hasSectionPermission('themes') &&
+        isValidIslamicSeason(incoming()) &&
+        incoming().keys().hasAll(['seasonKey', 'nameAr', 'nameEn', 'enabled', 'priority', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'seasonKey', 'nameAr', 'nameEn', 'greetingAr', 'greetingEn',
+          'cardTitleAr', 'cardTitleEn', 'cardBodyAr', 'cardBodyEn',
+          'enabled', 'priority', 'startDate', 'endDate', 'startTime', 'endTime',
+          'hijriMonth', 'hijriStartDay', 'hijriEndDay', 'seasonDateType', 'isWeeklyFriday',
+          'primaryHex', 'secondaryHex', 'backgroundLightHex', 'backgroundDarkHex',
+          'textPrimaryLightHex', 'textPrimaryDarkHex', 'heroStartHex', 'heroEndHex',
+          'motifStyle', 'navStyle', 'fontFamilyKey', 'fontScale',
+          'iconStyle', 'animationStyle', 'cardStyle', 'preferredDarkMode',
+          'bannerImageUrl', 'logoUrl',
+          'cardSurfaceLightHex', 'cardSurfaceDarkHex', 'fontWeightKey',
+          'cornerRadiusDp', 'cardElevationDp', 'cardOpacity',
+          'mushafBgHex', 'prayerCardAccentHex', 'isCustomTheme',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(seasonId) && hasSectionPermission('themes') &&
+        isValidIslamicSeason(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'seasonKey', 'nameAr', 'nameEn', 'greetingAr', 'greetingEn',
+          'cardTitleAr', 'cardTitleEn', 'cardBodyAr', 'cardBodyEn',
+          'enabled', 'priority', 'startDate', 'endDate', 'startTime', 'endTime',
+          'hijriMonth', 'hijriStartDay', 'hijriEndDay', 'seasonDateType', 'isWeeklyFriday',
+          'primaryHex', 'secondaryHex', 'backgroundLightHex', 'backgroundDarkHex',
+          'textPrimaryLightHex', 'textPrimaryDarkHex', 'heroStartHex', 'heroEndHex',
+          'motifStyle', 'navStyle', 'fontFamilyKey', 'fontScale',
+          'iconStyle', 'animationStyle', 'cardStyle', 'preferredDarkMode',
+          'bannerImageUrl', 'logoUrl',
+          'cardSurfaceLightHex', 'cardSurfaceDarkHex', 'fontWeightKey',
+          'cornerRadiusDp', 'cardElevationDp', 'cardOpacity',
+          'mushafBgHex', 'prayerCardAccentHex', 'isCustomTheme',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(seasonId) && hasSectionPermission('themes');
+    }
+
+    match /islamic_events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (existing().published == true || hasSectionPermission('calendar'));
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(eventId) && hasSectionPermission('calendar') &&
+        isValidIslamicEvent(incoming()) &&
+        incoming().keys().hasAll(['titleAr', 'titleEn', 'hijriMonth', 'hijriDay', 'category', 'published', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'hijriMonth', 'hijriDay', 'startDate', 'endDate',
+          'category', 'linkedSeasonKey', 'published', 'notifyBeforeDays',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(eventId) && hasSectionPermission('calendar') &&
+        isValidIslamicEvent(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'hijriMonth', 'hijriDay', 'startDate', 'endDate',
+          'category', 'linkedSeasonKey', 'published', 'notifyBeforeDays',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(eventId) && hasSectionPermission('calendar');
+    }
+
+    function isValidCity(data) {
+      return data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.countryAr is string && data.countryAr.size() >= 1 && data.countryAr.size() <= 100 &&
+        data.countryEn is string && data.countryEn.size() >= 1 && data.countryEn.size() <= 100 &&
+        data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$') &&
+        (!('regionAr' in data) || (data.regionAr is string && data.regionAr.size() <= 120)) &&
+        (!('regionEn' in data) || (data.regionEn is string && data.regionEn.size() <= 120)) &&
+        data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+        data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+        data.timeZoneId is string && data.timeZoneId.size() >= 2 && data.timeZoneId.size() <= 80 &&
+        data.timeZoneId.matches('^(UTC|GMT|[A-Za-z_]+(/[A-Za-z0-9_+\\-]+)+)$') &&
+        data.defaultMethodId in [
+          'makkah', 'mwl', 'egypt', 'isna', 'karachi', 'dubai', 'qatar', 'kuwait',
+          'jordan', 'diyanet', 'singapore', 'algeria', 'morocco', 'tunisia', 'uoif', 'tehran'
+        ] &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 120)) &&
+        (!('verified' in data) || data.verified is bool) &&
+        (!('elevationMeters' in data) || (data.elevationMeters is number && data.elevationMeters >= 0 && data.elevationMeters <= 9000)) &&
+        (!('zoneAr' in data) || (data.zoneAr is string && data.zoneAr.size() <= 100)) &&
+        (!('zoneEn' in data) || (data.zoneEn is string && data.zoneEn.size() <= 100)) &&
+        (!('districtAr' in data) || (data.districtAr is string && data.districtAr.size() <= 120)) &&
+        (!('districtEn' in data) || (data.districtEn is string && data.districtEn.size() <= 120)) &&
+        (!('defaultFajrOffset' in data) || (data.defaultFajrOffset is int && data.defaultFajrOffset >= -30 && data.defaultFajrOffset <= 30)) &&
+        (!('defaultSunriseOffset' in data) || (data.defaultSunriseOffset is int && data.defaultSunriseOffset >= -30 && data.defaultSunriseOffset <= 30)) &&
+        (!('defaultDhuhrOffset' in data) || (data.defaultDhuhrOffset is int && data.defaultDhuhrOffset >= -30 && data.defaultDhuhrOffset <= 30)) &&
+        (!('defaultAsrOffset' in data) || (data.defaultAsrOffset is int && data.defaultAsrOffset >= -30 && data.defaultAsrOffset <= 30)) &&
+        (!('defaultMaghribOffset' in data) || (data.defaultMaghribOffset is int && data.defaultMaghribOffset >= -30 && data.defaultMaghribOffset <= 30)) &&
+        (!('defaultIshaOffset' in data) || (data.defaultIshaOffset is int && data.defaultIshaOffset >= -30 && data.defaultIshaOffset <= 30)) &&
+        (!('enabled' in data) || data.enabled is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /cities/{cityId} {
+      allow get: if isValidId(cityId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(cityId) && (hasSectionPermission('cities') || hasSectionPermission('weather')) &&
+        isValidCity(incoming()) &&
+        incoming().keys().hasAll([
+          'nameAr', 'nameEn', 'countryAr', 'countryEn', 'countryCode',
+          'latitude', 'longitude', 'timeZoneId', 'defaultMethodId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'nameAr', 'nameEn', 'countryAr', 'countryEn', 'countryCode',
+          'regionAr', 'regionEn', 'latitude', 'longitude', 'timeZoneId',
+          'defaultMethodId', 'source', 'verified', 'elevationMeters',
+          'zoneAr', 'zoneEn', 'districtAr', 'districtEn',
+          'defaultFajrOffset', 'defaultSunriseOffset', 'defaultDhuhrOffset',
+          'defaultAsrOffset', 'defaultMaghribOffset', 'defaultIshaOffset',
+          'enabled', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(cityId) && (hasSectionPermission('cities') || hasSectionPermission('weather')) &&
+        isValidCity(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr', 'nameEn', 'countryAr', 'countryEn', 'countryCode',
+          'regionAr', 'regionEn', 'latitude', 'longitude', 'timeZoneId',
+          'defaultMethodId', 'source', 'verified', 'elevationMeters',
+          'zoneAr', 'zoneEn', 'districtAr', 'districtEn',
+          'defaultFajrOffset', 'defaultSunriseOffset', 'defaultDhuhrOffset',
+          'defaultAsrOffset', 'defaultMaghribOffset', 'defaultIshaOffset',
+          'enabled', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(cityId) && (hasSectionPermission('cities') || hasSectionPermission('weather'));
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.actorUid is string && data.actorUid == request.auth.uid &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.target is string && data.target.size() >= 1 && data.target.size() <= 200 &&
+        (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 200)) &&
+        (!('section' in data) || (data.section is string && data.section.size() <= 60)) &&
+        (!('targetCollection' in data) || (data.targetCollection is string && data.targetCollection.size() <= 60)) &&
+        (!('targetDocId' in data) || (data.targetDocId is string && data.targetDocId.size() <= 128)) &&
+        (!('previousSnapshotJson' in data) || (data.previousSnapshotJson is string && data.previousSnapshotJson.size() <= 8000)) &&
+        (!('canUndo' in data) || data.canUndo is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /admin_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isAdmin() &&
+        isValidAdminAuditLog(incoming()) &&
+        incoming().keys().hasAll(['actorUid', 'action', 'target', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'actorUid', 'actorEmail', 'action', 'target',
+          'section', 'targetCollection', 'targetDocId', 'previousSnapshotJson', 'canUndo',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update, delete: if false;
+    }
+
+    function isValidAdhanVoice(data) {
+      return data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.category in ['standard', 'fajr', 'short'] &&
+        data.version is int && data.version >= 1 && data.version <= 1000 &&
+        data.active is bool &&
+        (!('muezzinAr' in data) || (data.muezzinAr is string && data.muezzinAr.size() <= 120)) &&
+        (!('muezzinEn' in data) || (data.muezzinEn is string && data.muezzinEn.size() <= 120)) &&
+        (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 500 && (data.audioUrl == '' || data.audioUrl.matches('^https://.*')))) &&
+        (!('localAssetKey' in data) || (data.localAssetKey is string && data.localAssetKey.size() <= 60)) &&
+        (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
+        (!('fileSizeKb' in data) || (data.fileSizeKb is int && data.fileSizeKb >= 0 && data.fileSizeKb <= 50000)) &&
+        (!('isDefaultStandard' in data) || data.isDefaultStandard is bool) &&
+        (!('isDefaultFajr' in data) || data.isDefaultFajr is bool) &&
+        (!('isDefaultShort' in data) || data.isDefaultShort is bool) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /adhan_voices/{voiceId} {
+      allow get: if isValidId(voiceId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(voiceId) && hasSectionPermission('adhan_manager') &&
+        isValidAdhanVoice(incoming()) &&
+        incoming().keys().hasAll(['nameAr', 'nameEn', 'category', 'version', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'nameAr', 'nameEn', 'muezzinAr', 'muezzinEn', 'category',
+          'audioUrl', 'localAssetKey', 'version', 'durationSec', 'fileSizeKb',
+          'active', 'isDefaultStandard', 'isDefaultFajr', 'isDefaultShort', 'notes',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(voiceId) && hasSectionPermission('adhan_manager') &&
+        isValidAdhanVoice(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr', 'nameEn', 'muezzinAr', 'muezzinEn', 'category',
+          'audioUrl', 'localAssetKey', 'version', 'durationSec', 'fileSizeKb',
+          'active', 'isDefaultStandard', 'isDefaultFajr', 'isDefaultShort', 'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(voiceId) && hasSectionPermission('adhan_manager');
+    }
+
+    function isValidAdhanErrorLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.errorCode is string && data.errorCode.size() >= 1 && data.errorCode.size() <= 80 &&
+        data.errorMessage is string && data.errorMessage.size() >= 1 && data.errorMessage.size() <= 600 &&
+        (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 128)) &&
+        (!('prayerKey' in data) || (data.prayerKey is string && data.prayerKey.size() <= 30)) &&
+        (!('androidApi' in data) || (data.androidApi is int && data.androidApi >= 1 && data.androidApi <= 100)) &&
+        (!('canExactAlarm' in data) || data.canExactAlarm is bool) &&
+        (!('hasNotifPermission' in data) || data.hasNotifPermission is bool) &&
+        (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 40)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /adhan_error_logs/{errorId} {
+      allow get: if isValidId(errorId) && hasSectionPermission('adhan_manager');
+      allow list: if hasSectionPermission('adhan_manager');
+      allow create: if isSignedIn() && isValidId(errorId) &&
+        isValidAdhanErrorLog(incoming()) &&
+        incoming().keys().hasAll(['userId', 'errorCode', 'errorMessage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'cityId', 'prayerKey', 'errorCode', 'errorMessage',
+          'androidApi', 'canExactAlarm', 'hasNotifPermission', 'appVersion',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if false;
+      allow delete: if isValidId(errorId) && hasSectionPermission('adhan_manager');
+    }
+
+    function isValidRadioCategory(c) {
+      return c in ['quran', 'murattal', 'mujawwad', 'haram', 'reciters', 'azkar', 'tafsir', 'hadith', 'seerah', 'ruqyah', 'tajweed', 'lectures'];
+    }
+
+    function isValidRadioStation(data) {
+      return data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 500)) &&
+        (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 500)) &&
+        isValidRadioCategory(data.category) &&
+        (!('liveStreamUrl' in data) || (data.liveStreamUrl is string && data.liveStreamUrl.size() <= 500 && (data.liveStreamUrl == '' || data.liveStreamUrl.matches('^https://.*')))) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && (data.imageUrl == '' || data.imageUrl.matches('^https://.*')))) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500 && (data.logoUrl == '' || data.logoUrl.matches('^https://.*')))) &&
+        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8)) &&
+        (!('countryAr' in data) || (data.countryAr is string && data.countryAr.size() <= 80)) &&
+        (!('countryEn' in data) || (data.countryEn is string && data.countryEn.size() <= 80)) &&
+        (!('streamFormat' in data) || data.streamFormat in ['mp3', 'aac', 'hls', 'ogg']) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('healthStatus' in data) || data.healthStatus in ['working', 'paused', 'unavailable']) &&
+        (!('lastCheckedAtMs' in data) || (data.lastCheckedAtMs is int && data.lastCheckedAtMs >= 0)) &&
+        (!('reciterHintAr' in data) || (data.reciterHintAr is string && data.reciterHintAr.size() <= 120)) &&
+        (!('reciterHintEn' in data) || (data.reciterHintEn is string && data.reciterHintEn.size() <= 120)) &&
+        (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        data.enabled is bool &&
+        (!('allowOfflinePlaylist' in data) || data.allowOfflinePlaylist is bool) &&
+        (!('licenseInfo' in data) || (data.licenseInfo is string && data.licenseInfo.size() <= 300)) &&
+        (!('licenseVerified' in data) || data.licenseVerified is bool) &&
+        (!('isBuiltIn' in data) || data.isBuiltIn is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /radio_stations/{stationId} {
+      allow get: if isValidId(stationId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(stationId) && hasSectionPermission('radio') &&
+        isValidRadioStation(incoming()) &&
+        incoming().keys().hasAll(['nameAr', 'nameEn', 'category', 'enabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'nameAr', 'nameEn', 'descriptionAr', 'descriptionEn', 'category',
+          'liveStreamUrl', 'imageUrl', 'logoUrl', 'countryCode', 'countryAr', 'countryEn',
+          'streamFormat', 'featured', 'healthStatus', 'lastCheckedAtMs',
+          'reciterHintAr', 'reciterHintEn', 'sortOrder', 'enabled', 'allowOfflinePlaylist',
+          'licenseInfo', 'licenseVerified', 'isBuiltIn', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(stationId) && hasSectionPermission('radio') &&
+        isValidRadioStation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr', 'nameEn', 'descriptionAr', 'descriptionEn', 'category',
+          'liveStreamUrl', 'imageUrl', 'logoUrl', 'countryCode', 'countryAr', 'countryEn',
+          'streamFormat', 'featured', 'healthStatus', 'lastCheckedAtMs',
+          'reciterHintAr', 'reciterHintEn', 'sortOrder', 'enabled', 'allowOfflinePlaylist',
+          'licenseInfo', 'licenseVerified', 'isBuiltIn', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(stationId) && hasSectionPermission('radio');
+    }
+
+    function isValidRadioEpisode(data) {
+      return data.stationId is string && isValidId(data.stationId) &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 160 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160 &&
+        (!('reciterNameAr' in data) || (data.reciterNameAr is string && data.reciterNameAr.size() <= 120)) &&
+        (!('reciterNameEn' in data) || (data.reciterNameEn is string && data.reciterNameEn.size() <= 120)) &&
+        (!('reciterEdition' in data) || (data.reciterEdition is string && data.reciterEdition.size() <= 80)) &&
+        (!('surahNumber' in data) || (data.surahNumber is int && data.surahNumber >= 0 && data.surahNumber <= 114)) &&
+        (!('ayahInfo' in data) || (data.ayahInfo is string && data.ayahInfo.size() <= 60)) &&
+        isValidRadioCategory(data.category) &&
+        data.audioUrl is string && data.audioUrl.size() >= 10 && data.audioUrl.size() <= 600 && data.audioUrl.matches('^https://.*') &&
+        (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400)) &&
+        (!('estimatedSizeBytes' in data) || (data.estimatedSizeBytes is int && data.estimatedSizeBytes >= 0 && data.estimatedSizeBytes <= 2000000000)) &&
+        (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        data.downloadAllowed is bool &&
+        (!('licenseInfo' in data) || (data.licenseInfo is string && data.licenseInfo.size() <= 300)) &&
+        data.licenseVerified is bool &&
+        data.published is bool &&
+        (!('lowQualityUrl' in data) || isValidEpisodeHttpsUrlOrEmpty(data.lowQualityUrl)) &&
+        (!('mediumQualityUrl' in data) || isValidEpisodeHttpsUrlOrEmpty(data.mediumQualityUrl)) &&
+        (!('highQualityUrl' in data) || isValidEpisodeHttpsUrlOrEmpty(data.highQualityUrl)) &&
+        (!('lowBitrate' in data) || isValidQualityBitrate(data.lowBitrate)) &&
+        (!('mediumBitrate' in data) || isValidQualityBitrate(data.mediumBitrate)) &&
+        (!('highBitrate' in data) || isValidQualityBitrate(data.highBitrate)) &&
+        (!('lowSizeBytes' in data) || (data.lowSizeBytes is int && data.lowSizeBytes >= 0 && data.lowSizeBytes <= 2000000000)) &&
+        (!('mediumSizeBytes' in data) || (data.mediumSizeBytes is int && data.mediumSizeBytes >= 0 && data.mediumSizeBytes <= 2000000000)) &&
+        (!('highSizeBytes' in data) || (data.highSizeBytes is int && data.highSizeBytes >= 0 && data.highSizeBytes <= 2000000000)) &&
+        (!('audioFormat' in data) || isValidAudioFormat(data.audioFormat)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /radio_episodes/{episodeId} {
+      allow get: if isValidId(episodeId) && isSignedIn() && (existing().published == true || hasSectionPermission('radio'));
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(episodeId) && hasSectionPermission('radio') &&
+        isValidRadioEpisode(incoming()) &&
+        incoming().keys().hasAll([
+          'stationId', 'titleAr', 'titleEn', 'category', 'audioUrl',
+          'downloadAllowed', 'licenseVerified', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'stationId', 'titleAr', 'titleEn', 'reciterNameAr', 'reciterNameEn',
+          'reciterEdition', 'surahNumber', 'ayahInfo', 'category', 'audioUrl',
+          'durationSec', 'estimatedSizeBytes', 'sortOrder', 'downloadAllowed',
+          'licenseInfo', 'licenseVerified', 'published',
+          'lowQualityUrl', 'mediumQualityUrl', 'highQualityUrl',
+          'lowBitrate', 'mediumBitrate', 'highBitrate',
+          'lowSizeBytes', 'mediumSizeBytes', 'highSizeBytes', 'audioFormat',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(episodeId) && hasSectionPermission('radio') &&
+        isValidRadioEpisode(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'stationId', 'titleAr', 'titleEn', 'reciterNameAr', 'reciterNameEn',
+          'reciterEdition', 'surahNumber', 'ayahInfo', 'category', 'audioUrl',
+          'durationSec', 'estimatedSizeBytes', 'sortOrder', 'downloadAllowed',
+          'licenseInfo', 'licenseVerified', 'published',
+          'lowQualityUrl', 'mediumQualityUrl', 'highQualityUrl',
+          'lowBitrate', 'mediumBitrate', 'highBitrate',
+          'lowSizeBytes', 'mediumSizeBytes', 'highSizeBytes', 'audioFormat',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(episodeId) && hasSectionPermission('radio');
+    }
+
+    // ---- Visitor & Usage Analytics (Zero-PII, Admin-Only Reads) ----
+
+    function isValidVisitorPlatform(p) {
+      return p in ['android', 'ios'];
+    }
+
+    function isValidDateKey(dk) {
+      return dk is string && dk.size() == 10 && dk.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidCountryCodeOrEmpty(cc) {
+      return cc is string && (cc == '' || cc.matches('^[A-Z]{2}$'));
+    }
+
+    function isValidVisitorPresence(data) {
+      return data.installId is string && isValidId(data.installId) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.online is bool &&
+        data.sessionStartedAtMs is int && data.sessionStartedAtMs >= 0 &&
+        data.lastActiveAtMs is int && data.lastActiveAtMs >= 0 &&
+        data.activeSection is string && data.activeSection.size() >= 1 && data.activeSection.size() <= 60 &&
+        isValidVisitorPlatform(data.platform) &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        (!('countryCode' in data) || isValidCountryCodeOrEmpty(data.countryCode)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /visitor_presence/{docId} {
+      allow get, list: if hasSectionPermission('analytics');
+
+      allow create: if isSignedIn() && isValidId(docId) &&
+        isValidVisitorPresence(incoming()) &&
+        incoming().keys().hasAll([
+          'installId', 'userId', 'online', 'sessionStartedAtMs', 'lastActiveAtMs',
+          'activeSection', 'platform', 'appVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'installId', 'userId', 'online', 'sessionStartedAtMs', 'lastActiveAtMs',
+          'activeSection', 'platform', 'appVersion', 'countryCode', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(docId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().installId == existing().installId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidVisitorPresence(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'online', 'sessionStartedAtMs', 'lastActiveAtMs', 'activeSection',
+          'platform', 'appVersion', 'countryCode', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(docId) && hasSectionPermission('analytics');
+    }
+
+    function isValidVisitorInstall(data) {
+      return data.installId is string && isValidId(data.installId) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.firstSeenAtMs is int && data.firstSeenAtMs >= 0 &&
+        isValidDateKey(data.firstSeenDateKey) &&
+        data.lastSeenAtMs is int && data.lastSeenAtMs >= 0 &&
+        isValidDateKey(data.lastSeenDateKey) &&
+        data.isReturning is bool &&
+        isValidVisitorPlatform(data.platform) &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        (!('countryCode' in data) || isValidCountryCodeOrEmpty(data.countryCode)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /visitor_installs/{docId} {
+      allow get, list: if hasSectionPermission('analytics');
+
+      allow create: if isSignedIn() && isValidId(docId) &&
+        isValidVisitorInstall(incoming()) &&
+        incoming().keys().hasAll([
+          'installId', 'userId', 'firstSeenAtMs', 'firstSeenDateKey',
+          'lastSeenAtMs', 'lastSeenDateKey', 'isReturning',
+          'platform', 'appVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'installId', 'userId', 'firstSeenAtMs', 'firstSeenDateKey',
+          'lastSeenAtMs', 'lastSeenDateKey', 'isReturning',
+          'platform', 'appVersion', 'countryCode', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(docId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().installId == existing().installId &&
+        incoming().firstSeenAtMs == existing().firstSeenAtMs &&
+        incoming().firstSeenDateKey == existing().firstSeenDateKey &&
+        incoming().createdAt == existing().createdAt &&
+        isValidVisitorInstall(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastSeenAtMs', 'lastSeenDateKey', 'isReturning',
+          'platform', 'appVersion', 'countryCode', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidVisitorSession(data) {
+      return data.sessionId is string && isValidId(data.sessionId) &&
+        data.installId is string && isValidId(data.installId) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        isValidDateKey(data.dateKey) &&
+        data.startedAtMs is int && data.startedAtMs >= 0 &&
+        data.endedAtMs is int && data.endedAtMs >= data.startedAtMs &&
+        data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 43200 &&
+        data.entrySection is string && data.entrySection.size() >= 1 && data.entrySection.size() <= 60 &&
+        isValidVisitorPlatform(data.platform) &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        (!('countryCode' in data) || isValidCountryCodeOrEmpty(data.countryCode)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /visitor_sessions/{sessionId} {
+      allow get, list: if hasSectionPermission('analytics');
+
+      allow create: if isSignedIn() && isValidId(sessionId) &&
+        incoming().sessionId == sessionId &&
+        isValidVisitorSession(incoming()) &&
+        incoming().keys().hasAll([
+          'sessionId', 'installId', 'userId', 'dateKey',
+          'startedAtMs', 'endedAtMs', 'durationSec', 'entrySection',
+          'platform', 'appVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'sessionId', 'installId', 'userId', 'dateKey',
+          'startedAtMs', 'endedAtMs', 'durationSec', 'entrySection',
+          'platform', 'appVersion', 'countryCode', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(sessionId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().installId == existing().installId &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().startedAtMs == existing().startedAtMs &&
+        incoming().createdAt == existing().createdAt &&
+        isValidVisitorSession(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'endedAtMs', 'durationSec', 'entrySection',
+          'platform', 'appVersion', 'countryCode', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    function isValidVisitorEvent(data) {
+      return data.eventId is string && isValidId(data.eventId) &&
+        data.installId is string && isValidId(data.installId) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.eventType in ['app_open', 'section_view', 'quran_read', 'recitation_play', 'radio_play', 'file_download'] &&
+        isValidDateKey(data.dateKey) &&
+        data.timestampMs is int && data.timestampMs >= 0 &&
+        (!('sectionKey' in data) || (data.sectionKey is string && data.sectionKey.size() <= 60)) &&
+        (!('reciterName' in data) || (data.reciterName is string && data.reciterName.size() <= 120)) &&
+        (!('surahNumber' in data) || (data.surahNumber is int && data.surahNumber >= 0 && data.surahNumber <= 114)) &&
+        isValidVisitorPlatform(data.platform) &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+        (!('countryCode' in data) || isValidCountryCodeOrEmpty(data.countryCode)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /visitor_events/{eventId} {
+      allow get, list: if hasSectionPermission('analytics');
+
+      allow create: if isSignedIn() && isValidId(eventId) &&
+        incoming().eventId == eventId &&
+        isValidVisitorEvent(incoming()) &&
+        incoming().keys().hasAll([
+          'eventId', 'installId', 'userId', 'eventType',
+          'dateKey', 'timestampMs', 'platform', 'appVersion',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'eventId', 'installId', 'userId', 'eventType',
+          'dateKey', 'timestampMs', 'sectionKey', 'reciterName',
+          'surahNumber', 'platform', 'appVersion', 'countryCode',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update, delete: if false;
+    }
+
+    function isValidAnalyticsMeta(data) {
+      return data.peakConcurrent is int && data.peakConcurrent >= 0 && data.peakConcurrent <= 100000000 &&
+        data.peakConcurrentAtMs is int && data.peakConcurrentAtMs >= 0 &&
+        data.totalUniqueSinceLaunch is int && data.totalUniqueSinceLaunch >= 0 && data.totalUniqueSinceLaunch <= 1000000000 &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /analytics_meta/{docId} {
+      allow get, list: if hasSectionPermission('analytics');
+
+      allow create: if docId == 'global' && hasSectionPermission('analytics') &&
+        isValidAnalyticsMeta(incoming()) &&
+        incoming().keys().hasOnly([
+          'peakConcurrent', 'peakConcurrentAtMs', 'totalUniqueSinceLaunch',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if docId == 'global' && hasSectionPermission('analytics') &&
+        incoming().createdAt == existing().createdAt &&
+        isValidAnalyticsMeta(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'peakConcurrent', 'peakConcurrentAtMs', 'totalUniqueSinceLaunch',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---- Individual & Group Khatmah System ----
+
+    function isValidGroupKhatmah(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 16 &&
+        data.inviteCode.matches('^[A-Z0-9]+$') &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
+        data.targetDays is int && data.targetDays >= 1 && data.targetDays <= 365 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100 &&
+        data.completedJuzCount is int && data.completedJuzCount >= 0 && data.completedJuzCount <= 30 &&
+        data.status in ['active', 'completed', 'archived'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKhatmahJuzClaim(data) {
+      return data.juzNumber is int && data.juzNumber >= 1 && data.juzNumber <= 30 &&
+        data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128 &&
+        data.claimedByName is string && data.claimedByName.size() >= 1 && data.claimedByName.size() <= 100 &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /group_khatmahs/{khatmahId} {
+      allow get: if isValidId(khatmahId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(khatmahId) &&
+        incoming().ownerUid == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        isValidGroupKhatmah(incoming()) &&
+        incoming().keys().hasAll([
+          'title', 'inviteCode', 'ownerUid', 'ownerName', 'targetDays',
+          'memberUids', 'completedJuzCount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'description', 'inviteCode', 'ownerUid', 'ownerName', 'targetDays',
+          'memberUids', 'completedJuzCount', 'status', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(khatmahId) &&
+        isValidGroupKhatmah(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt && (
+          ((existing().ownerUid == request.auth.uid || hasSectionPermission('encyclopedia')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'targetDays', 'memberUids', 'completedJuzCount', 'status', 'updatedAt'
+            ])) ||
+          (request.auth.uid in incoming().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'completedJuzCount', 'status', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(khatmahId) && isSignedIn() &&
+        (existing().ownerUid == request.auth.uid || hasSectionPermission('encyclopedia'));
+
+      match /juz_claims/{juzId} {
+        allow get, list: if isSignedIn();
+
+        allow create: if isSignedIn() && isValidId(juzId) &&
+          incoming().claimedByUid == request.auth.uid &&
+          isValidKhatmahJuzClaim(incoming()) &&
+          incoming().keys().hasAll(['juzNumber', 'claimedByUid', 'claimedByName', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['juzNumber', 'claimedByUid', 'claimedByName', 'completed', 'createdAt', 'updatedAt']);
+
+        allow update: if isSignedIn() && isValidId(juzId) &&
+          isValidKhatmahJuzClaim(incoming()) &&
+          incoming().juzNumber == existing().juzNumber &&
+          incoming().createdAt == existing().createdAt &&
+          (existing().claimedByUid == request.auth.uid ||
+            incoming().claimedByUid == request.auth.uid ||
+            get(/databases/$(database)/documents/group_khatmahs/$(khatmahId)).data.ownerUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'claimedByUid', 'claimedByName', 'completed', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(juzId) && isSignedIn() && (
+          existing().claimedByUid == request.auth.uid ||
+          get(/databases/$(database)/documents/group_khatmahs/$(khatmahId)).data.ownerUid == request.auth.uid ||
+          hasSectionPermission('encyclopedia')
+        );
+      }
+    }
+
+    // ---- User Reports & Suggestions System ----
+
+    function isValidUserReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 100)) &&
+        data.type in ['content_error', 'bug', 'suggestion', 'audio_issue'] &&
+        (!('targetRef' in data) || (data.targetRef is string && data.targetRef.size() <= 160)) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.description is string && data.description.size() >= 3 && data.description.size() <= 1500 &&
+        data.status in ['pending', 'in_review', 'resolved', 'dismissed'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 600)) &&
+        (!('resolvedByUid' in data) || (data.resolvedByUid is string && data.resolvedByUid.size() <= 128)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /user_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().userId == request.auth.uid || hasSectionPermission('reports'));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || hasSectionPermission('reports'));
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        isValidUserReport(incoming()) &&
+        incoming().keys().hasAll(['userId', 'type', 'title', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'reporterName', 'type', 'targetRef', 'title', 'description',
+          'status', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(reportId) &&
+        hasSectionPermission('reports') &&
+        incoming().userId == existing().userId &&
+        incoming().type == existing().type &&
+        incoming().title == existing().title &&
+        incoming().description == existing().description &&
+        incoming().createdAt == existing().createdAt &&
+        isValidUserReport(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'resolvedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(reportId) && isSignedIn() &&
+        (existing().userId == request.auth.uid || hasSectionPermission('reports'));
+    }
+
+    // ---- Admin-Managed Trusted Books / Encyclopedia Announcements ----
+
+    function isValidEncyclopediaBook(data) {
+      return data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 150 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 150 &&
+        data.authorAr is string && data.authorAr.size() >= 1 && data.authorAr.size() <= 120 &&
+        data.authorEn is string && data.authorEn.size() >= 1 && data.authorEn.size() <= 120 &&
+        data.categoryAr is string && data.categoryAr.size() >= 1 && data.categoryAr.size() <= 80 &&
+        data.descriptionAr is string && data.descriptionAr.size() >= 1 && data.descriptionAr.size() <= 1500 &&
+        data.licenseInfo is string && data.licenseInfo.size() >= 3 && data.licenseInfo.size() <= 300 &&
+        data.licenseVerified is bool &&
+        data.published is bool &&
+        (!('sourceUrl' in data) || isValidHttpsUrlOrEmpty(data.sourceUrl)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /encyclopedia_books/{bookId} {
+      allow get: if isValidId(bookId) && isSignedIn() && (existing().published == true || hasSectionPermission('encyclopedia'));
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(bookId) && hasSectionPermission('encyclopedia') &&
+        isValidEncyclopediaBook(incoming()) &&
+        incoming().keys().hasAll([
+          'titleAr', 'titleEn', 'authorAr', 'authorEn', 'categoryAr', 'descriptionAr',
+          'licenseInfo', 'licenseVerified', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'titleAr', 'titleEn', 'authorAr', 'authorEn', 'categoryAr', 'descriptionAr',
+          'licenseInfo', 'licenseVerified', 'published', 'sourceUrl', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(bookId) && hasSectionPermission('encyclopedia') &&
+        incoming().createdAt == existing().createdAt &&
+        isValidEncyclopediaBook(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleAr', 'titleEn', 'authorAr', 'authorEn', 'categoryAr', 'descriptionAr',
+          'licenseInfo', 'licenseVerified', 'published', 'sourceUrl', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(bookId) && hasSectionPermission('encyclopedia');
+    }
+
+    // ---- Weather System: Alerts, Server Config Meta & Connection Diagnostics ----
+
+    function isValidWeatherAlert(data) {
+      return data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 150 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 150 &&
+        data.messageAr is string && data.messageAr.size() >= 1 && data.messageAr.size() <= 1000 &&
+        data.messageEn is string && data.messageEn.size() >= 1 && data.messageEn.size() <= 1000 &&
+        data.alertType in ['heavy_rain', 'thunderstorm', 'strong_wind', 'heatwave', 'cold_drop', 'dust_fog', 'official_advisory', 'admin_advisory'] &&
+        data.severity in ['low', 'moderate', 'high', 'severe'] &&
+        data.regionCityId is string && data.regionCityId.size() >= 1 && data.regionCityId.size() <= 128 &&
+        (!('regionNameAr' in data) || (data.regionNameAr is string && data.regionNameAr.size() <= 120)) &&
+        (!('regionNameEn' in data) || (data.regionNameEn is string && data.regionNameEn.size() <= 120)) &&
+        data.active is bool &&
+        data.isOfficial == false &&
+        (!('sourceNoteAr' in data) || (data.sourceNoteAr is string && data.sourceNoteAr.size() <= 200)) &&
+        (!('sourceNoteEn' in data) || (data.sourceNoteEn is string && data.sourceNoteEn.size() <= 200)) &&
+        data.issuedAtMs is int && data.issuedAtMs >= 0 &&
+        data.expiresAtMs is int && data.expiresAtMs > data.issuedAtMs &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /weather_alerts/{alertId} {
+      allow get: if isValidId(alertId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(alertId) && hasSectionPermission('weather') &&
+        isValidWeatherAlert(incoming()) &&
+        incoming().keys().hasAll([
+          'titleAr', 'titleEn', 'messageAr', 'messageEn', 'alertType', 'severity',
+          'regionCityId', 'active', 'isOfficial', 'issuedAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'titleAr', 'titleEn', 'messageAr', 'messageEn', 'alertType', 'severity',
+          'regionCityId', 'regionNameAr', 'regionNameEn', 'active', 'isOfficial',
+          'sourceNoteAr', 'sourceNoteEn', 'issuedAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(alertId) && hasSectionPermission('weather') &&
+        isValidWeatherAlert(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleAr', 'titleEn', 'messageAr', 'messageEn', 'alertType', 'severity',
+          'regionCityId', 'regionNameAr', 'regionNameEn', 'active', 'isOfficial',
+          'sourceNoteAr', 'sourceNoteEn', 'issuedAtMs', 'expiresAtMs', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(alertId) && hasSectionPermission('weather');
+    }
+
+    function isValidWeatherErrorLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 60 &&
+        data.errorCode is string && data.errorCode.size() >= 1 && data.errorCode.size() <= 80 &&
+        data.errorMessage is string && data.errorMessage.size() >= 1 && data.errorMessage.size() <= 600 &&
+        (!('cityId' in data) || (data.cityId is string && data.cityId.size() <= 128)) &&
+        (!('httpCode' in data) || (data.httpCode is int && data.httpCode >= 0 && data.httpCode <= 999)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /weather_error_logs/{logId} {
+      allow get: if isValidId(logId) && hasSectionPermission('weather');
+      allow list: if hasSectionPermission('weather');
+
+      allow create: if isSignedIn() && isValidId(logId) &&
+        isValidWeatherErrorLog(incoming()) &&
+        incoming().keys().hasAll(['userId', 'provider', 'errorCode', 'errorMessage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'cityId', 'provider', 'httpCode', 'errorCode', 'errorMessage',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if false;
+      allow delete: if isValidId(logId) && hasSectionPermission('weather');
+    }
+
+    function isValidWeatherAdminSecretMeta(data) {
+      return data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 80 &&
+        (!('serverProxyUrl' in data) || isValidHttpsUrlOrEmpty(data.serverProxyUrl)) &&
+        data.keyConfiguredOnServer is bool &&
+        (!('keyHintLabel' in data) || (data.keyHintLabel is string && data.keyHintLabel.size() <= 80)) &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /weather_admin_secrets/{docId} {
+      allow get, list: if hasSectionPermission('weather');
+
+      allow create: if isSignedIn() && isValidId(docId) && hasSectionPermission('weather') &&
+        isValidWeatherAdminSecretMeta(incoming()) &&
+        incoming().keys().hasAll(['providerName', 'keyConfiguredOnServer', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'providerName', 'serverProxyUrl', 'keyConfiguredOnServer', 'keyHintLabel',
+          'updatedByEmail', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(docId) && hasSectionPermission('weather') &&
+        isValidWeatherAdminSecretMeta(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'providerName', 'serverProxyUrl', 'keyConfiguredOnServer', 'keyHintLabel',
+          'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(docId) && hasSectionPermission('weather');
+    }
+
+    // ---- App Updates & Official Download Links ----
+
+    function isValidReleaseVersionOrEmpty(v) {
+      return v is string && (v == '' || (v.size() <= 40 && v.matches('^[0-9A-Za-z._+\\-]+$')));
+    }
+
+    function isValidSha256OrEmpty(h) {
+      return h is string && (h == '' || h.matches('^[a-fA-F0-9]{64}$'));
+    }
+
+    function isValidAppRelease(data) {
+      return isValidReleaseVersionOrEmpty(data.androidVersionName) &&
+        data.androidVersionCode is int && data.androidVersionCode >= 0 && data.androidVersionCode <= 999999 &&
+        (!('minSupportedVersionCode' in data) || (data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 0 && data.minSupportedVersionCode <= 999999)) &&
+        (!('iosLatestVersion' in data) || isValidReleaseVersionOrEmpty(data.iosLatestVersion)) &&
+        (!('iosMinSupportedVersion' in data) || isValidReleaseVersionOrEmpty(data.iosMinSupportedVersion)) &&
+        (!('releaseDate' in data) || isValidIsoDateOrEmpty(data.releaseDate)) &&
+        (!('featuresAr' in data) || (data.featuresAr is string && data.featuresAr.size() <= 1500)) &&
+        (!('featuresEn' in data) || (data.featuresEn is string && data.featuresEn.size() <= 1500)) &&
+        (!('changelogAr' in data) || (data.changelogAr is list && data.changelogAr.size() <= 30 && (data.changelogAr.size() == 0 || data.changelogAr[0] is string))) &&
+        (!('changelogEn' in data) || (data.changelogEn is list && data.changelogEn.size() <= 30 && (data.changelogEn.size() == 0 || data.changelogEn[0] is string))) &&
+        (!('androidApkUrl' in data) || isValidHttpsUrlOrEmpty(data.androidApkUrl)) &&
+        (!('androidApkSha256' in data) || isValidSha256OrEmpty(data.androidApkSha256)) &&
+        (!('androidApkSizeBytes' in data) || (data.androidApkSizeBytes is int && data.androidApkSizeBytes >= 0 && data.androidApkSizeBytes <= 2000000000)) &&
+        (!('googlePlayUrl' in data) || isValidHttpsUrlOrEmpty(data.googlePlayUrl)) &&
+        (!('iosDirectUrl' in data) || isValidHttpsUrlOrEmpty(data.iosDirectUrl)) &&
+        (!('appStoreUrl' in data) || isValidHttpsUrlOrEmpty(data.appStoreUrl)) &&
+        data.mandatory is bool &&
+        data.published is bool &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /app_releases/{releaseId} {
+      allow get: if isValidId(releaseId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(releaseId) && hasSectionPermission('app_updates') &&
+        isValidAppRelease(incoming()) &&
+        incoming().keys().hasAll(['androidVersionName', 'androidVersionCode', 'mandatory', 'published', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'androidVersionName', 'androidVersionCode', 'minSupportedVersionCode',
+          'iosLatestVersion', 'iosMinSupportedVersion', 'releaseDate',
+          'featuresAr', 'featuresEn', 'changelogAr', 'changelogEn',
+          'androidApkUrl', 'androidApkSha256', 'androidApkSizeBytes',
+          'googlePlayUrl', 'iosDirectUrl', 'appStoreUrl',
+          'mandatory', 'published', 'updatedByEmail',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(releaseId) && hasSectionPermission('app_updates') &&
+        isValidAppRelease(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'androidVersionName', 'androidVersionCode', 'minSupportedVersionCode',
+          'iosLatestVersion', 'iosMinSupportedVersion', 'releaseDate',
+          'featuresAr', 'featuresEn', 'changelogAr', 'changelogEn',
+          'androidApkUrl', 'androidApkSha256', 'androidApkSizeBytes',
+          'googlePlayUrl', 'iosDirectUrl', 'appStoreUrl',
+          'mandatory', 'published', 'updatedByEmail',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(releaseId) && hasSectionPermission('app_updates');
+    }
+
+    // ---- Remote Feature Visibility Flags ----
+
+    function isValidFeatureFlag(data) {
+      return data.featureKey is string && data.featureKey.size() >= 1 && data.featureKey.size() <= 60 &&
+        data.enabled is bool &&
+        data.visibility in ['all', 'users_and_guests', 'registered_only', 'admin_only', 'hidden'] &&
+        (!('lockedMessageAr' in data) || (data.lockedMessageAr is string && data.lockedMessageAr.size() <= 300)) &&
+        (!('lockedMessageEn' in data) || (data.lockedMessageEn is string && data.lockedMessageEn.size() <= 300)) &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /feature_flags/{featureKey} {
+      allow get: if isValidId(featureKey) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(featureKey) && hasSectionPermission('feature_flags') &&
+        isValidFeatureFlag(incoming()) &&
+        incoming().featureKey == featureKey &&
+        incoming().keys().hasAll(['featureKey', 'enabled', 'visibility', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'featureKey', 'enabled', 'visibility',
+          'lockedMessageAr', 'lockedMessageEn', 'updatedByEmail',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(featureKey) && hasSectionPermission('feature_flags') &&
+        isValidFeatureFlag(incoming()) &&
+        incoming().featureKey == existing().featureKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'visibility', 'lockedMessageAr', 'lockedMessageEn',
+          'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(featureKey) && hasSectionPermission('feature_flags');
+    }
+
+    // ---- Global Home Layout Customization Policy ----
+
+    function isValidHomeLayoutPolicy(data) {
+      return data.policyJson is string && data.policyJson.size() >= 2 && data.policyJson.size() <= 80000 &&
+        data.policyVersion is int && data.policyVersion >= 1 && data.policyVersion <= 100000000 &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /home_layout_policy/{policyId} {
+      allow get: if isValidId(policyId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(policyId) &&
+        (hasSectionPermission('home_layout') || hasSectionPermission('themes')) &&
+        isValidHomeLayoutPolicy(incoming()) &&
+        incoming().keys().hasAll(['policyJson', 'policyVersion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['policyJson', 'policyVersion', 'updatedByEmail', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(policyId) &&
+        (hasSectionPermission('home_layout') || hasSectionPermission('themes')) &&
+        isValidHomeLayoutPolicy(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['policyJson', 'policyVersion', 'updatedByEmail', 'updatedAt']);
+
+      allow delete: if isValidId(policyId) &&
+        (hasSectionPermission('home_layout') || hasSectionPermission('themes'));
+    }
+
+    // ---- Global Audio Download Quality Policy ----
+
+    function isValidAudioQualityPolicy(data) {
+      return data.lowEnabled is bool &&
+        data.mediumEnabled is bool &&
+        data.highEnabled is bool &&
+        (data.lowEnabled || data.mediumEnabled || data.highEnabled) &&
+        data.defaultQualityKey in ['low', 'medium', 'high'] &&
+        data.policyVersion is int && data.policyVersion >= 1 && data.policyVersion <= 100000000 &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /audio_quality_policy/{policyId} {
+      allow get: if isValidId(policyId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(policyId) &&
+        (hasSectionPermission('audio_diagnostics') || hasSectionPermission('reciters') || hasSectionPermission('radio')) &&
+        isValidAudioQualityPolicy(incoming()) &&
+        incoming().keys().hasAll(['lowEnabled', 'mediumEnabled', 'highEnabled', 'defaultQualityKey', 'policyVersion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'lowEnabled', 'mediumEnabled', 'highEnabled', 'defaultQualityKey',
+          'policyVersion', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(policyId) &&
+        (hasSectionPermission('audio_diagnostics') || hasSectionPermission('reciters') || hasSectionPermission('radio')) &&
+        isValidAudioQualityPolicy(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lowEnabled', 'mediumEnabled', 'highEnabled', 'defaultQualityKey',
+          'policyVersion', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(policyId) &&
+        (hasSectionPermission('audio_diagnostics') || hasSectionPermission('reciters') || hasSectionPermission('radio'));
+    }
+
+    // ---- Smart Home Ticker (Config + Items) ----
+
+    function canManageHomeTicker() {
+      return hasSectionPermission('home_ticker') ||
+        hasSectionPermission('notifications') ||
+        hasSectionPermission('home_layout');
+    }
+
+    function isValidHexColorOrEmpty(c) {
+      return c is string && (c == '' || c.matches('^#[0-9A-Fa-f]{6}$'));
+    }
+
+    function isValidHomeTickerConfig(data) {
+      return data.enabled is bool &&
+        data.displayModeKey in ['marquee', 'single_fade'] &&
+        data.speedKey in ['slow', 'medium', 'fast'] &&
+        data.directionKey in ['rtl', 'ltr'] &&
+        isValidHexColor(data.defaultBackgroundHex) &&
+        isValidHexColor(data.defaultTextHex) &&
+        isValidHexColor(data.defaultIconHex) &&
+        data.showLastUpdated is bool &&
+        data.configVersion is int && data.configVersion >= 1 && data.configVersion <= 100000000 &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHomeTickerItem(data) {
+      return data.textAr is string && data.textAr.size() <= 400 &&
+        data.textEn is string && data.textEn.size() <= 400 &&
+        (data.textAr.size() >= 1 || data.textEn.size() >= 1) &&
+        (!('sourceRef' in data) || (data.sourceRef is string && data.sourceRef.size() <= 120)) &&
+        data.contentTypeKey in ['announcement', 'quran_verse', 'hadith', 'prayer_alert', 'azkar_reminder', 'islamic_event', 'app_update', 'admin_message', 'new_content'] &&
+        (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
+        (!('backgroundHex' in data) || isValidHexColorOrEmpty(data.backgroundHex)) &&
+        (!('textHex' in data) || isValidHexColorOrEmpty(data.textHex)) &&
+        (!('iconHex' in data) || isValidHexColorOrEmpty(data.iconHex)) &&
+        data.priority is int && data.priority >= 0 && data.priority <= 1000 &&
+        data.order is int && data.order >= 0 && data.order <= 10000 &&
+        data.enabled is bool &&
+        (!('startDateIso' in data) || isValidIsoDateOrEmpty(data.startDateIso)) &&
+        (!('endDateIso' in data) || isValidIsoDateOrEmpty(data.endDateIso)) &&
+        (!('startTime' in data) || isValidTimeOrEmpty(data.startTime)) &&
+        (!('endTime' in data) || isValidTimeOrEmpty(data.endTime)) &&
+        data.displayDurationSec is int && data.displayDurationSec >= 4 && data.displayDurationSec <= 60 &&
+        data.audienceKey in ['all', 'guests', 'registered'] &&
+        (!('targetCityQuery' in data) || (data.targetCityQuery is string && data.targetCityQuery.size() <= 80)) &&
+        (!('targetSeasonKey' in data) || (data.targetSeasonKey is string && data.targetSeasonKey.size() <= 60)) &&
+        data.linkTypeKey in ['none', 'quran', 'prayer', 'azkar', 'audio', 'radio', 'imsakiyah', 'hifz', 'tafsir', 'calendar', 'hadith', 'zakat', 'weather', 'khatmah', 'notifications', 'external_https'] &&
+        (!('linkUrl' in data) || isValidHttpsUrlOrEmpty(data.linkUrl)) &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /home_ticker_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(configId) && canManageHomeTicker() &&
+        isValidHomeTickerConfig(incoming()) &&
+        incoming().keys().hasAll([
+          'enabled', 'displayModeKey', 'speedKey', 'directionKey',
+          'defaultBackgroundHex', 'defaultTextHex', 'defaultIconHex',
+          'showLastUpdated', 'configVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'enabled', 'displayModeKey', 'speedKey', 'directionKey',
+          'defaultBackgroundHex', 'defaultTextHex', 'defaultIconHex',
+          'showLastUpdated', 'configVersion', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(configId) && canManageHomeTicker() &&
+        isValidHomeTickerConfig(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'enabled', 'displayModeKey', 'speedKey', 'directionKey',
+          'defaultBackgroundHex', 'defaultTextHex', 'defaultIconHex',
+          'showLastUpdated', 'configVersion', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(configId) && canManageHomeTicker();
+    }
+
+    match /home_ticker_items/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(itemId) && canManageHomeTicker() &&
+        isValidHomeTickerItem(incoming()) &&
+        incoming().keys().hasAll([
+          'textAr', 'textEn', 'contentTypeKey', 'priority', 'order',
+          'enabled', 'displayDurationSec', 'audienceKey', 'linkTypeKey',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'textAr', 'textEn', 'sourceRef', 'contentTypeKey', 'iconKey',
+          'backgroundHex', 'textHex', 'iconHex', 'priority', 'order',
+          'enabled', 'startDateIso', 'endDateIso', 'startTime', 'endTime',
+          'displayDurationSec', 'audienceKey', 'targetCityQuery', 'targetSeasonKey',
+          'linkTypeKey', 'linkUrl', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(itemId) && canManageHomeTicker() &&
+        isValidHomeTickerItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'textAr', 'textEn', 'sourceRef', 'contentTypeKey', 'iconKey',
+          'backgroundHex', 'textHex', 'iconHex', 'priority', 'order',
+          'enabled', 'startDateIso', 'endDateIso', 'startTime', 'endTime',
+          'displayDurationSec', 'audienceKey', 'targetCityQuery', 'targetSeasonKey',
+          'linkTypeKey', 'linkUrl', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(itemId) && canManageHomeTicker();
+    }
+
+    // ---- Global Animated Brand Logo Config ----
+
+    function canManageBrandLogo() {
+      return hasSectionPermission('brand_logo') ||
+        hasSectionPermission('themes') ||
+        hasSectionPermission('home_layout');
+    }
+
+    function isValidBrandLogoConfig(data) {
+      return data.animationEnabled is bool &&
+        data.styleKey in ['royal_reveal', 'golden_orbit', 'shimmer_breath', 'serene_fade'] &&
+        data.speedKey in ['slow', 'normal', 'fast'] &&
+        data.splashDurationMs is int && data.splashDurationMs >= 800 && data.splashDurationMs <= 4000 &&
+        data.glowIntensity is number && data.glowIntensity >= 0 && data.glowIntensity <= 1 &&
+        data.repeatCalmly is bool &&
+        data.useVectorEmblem is bool &&
+        (!('customLogoUrl' in data) || isValidHttpsUrlOrEmpty(data.customLogoUrl)) &&
+        data.configVersion is int && data.configVersion >= 1 && data.configVersion <= 100000000 &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /brand_logo_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(configId) && canManageBrandLogo() &&
+        isValidBrandLogoConfig(incoming()) &&
+        incoming().keys().hasAll([
+          'animationEnabled', 'styleKey', 'speedKey', 'splashDurationMs',
+          'glowIntensity', 'repeatCalmly', 'useVectorEmblem',
+          'configVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'animationEnabled', 'styleKey', 'speedKey', 'splashDurationMs',
+          'glowIntensity', 'repeatCalmly', 'useVectorEmblem',
+          'customLogoUrl', 'configVersion', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(configId) && canManageBrandLogo() &&
+        isValidBrandLogoConfig(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'animationEnabled', 'styleKey', 'speedKey', 'splashDurationMs',
+          'glowIntensity', 'repeatCalmly', 'useVectorEmblem',
+          'customLogoUrl', 'configVersion', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(configId) && canManageBrandLogo();
+    }
+
+    // ---- Global Islamic Theme Policy ----
+
+    function isValidThemePolicy(data) {
+      return data.allowUserThemeSelection is bool &&
+        data.forceAdminTheme is bool &&
+        data.forcedThemeKey is string && data.forcedThemeKey.size() <= 60 &&
+        data.defaultGuestThemeKey is string && data.defaultGuestThemeKey.size() >= 1 && data.defaultGuestThemeKey.size() <= 60 &&
+        data.defaultRegisteredThemeKey is string && data.defaultRegisteredThemeKey.size() >= 1 && data.defaultRegisteredThemeKey.size() <= 60 &&
+        data.separateMushafThemeEnabled is bool &&
+        data.mushafThemeKey is string && data.mushafThemeKey.size() >= 1 && data.mushafThemeKey.size() <= 60 &&
+        data.autoSeasonalEnabled is bool &&
+        data.globalHijriOffsetDays is int && data.globalHijriOffsetDays >= -2 && data.globalHijriOffsetDays <= 2 &&
+        data.previousThemeKey is string && data.previousThemeKey.size() <= 60 &&
+        data.policyVersion is int && data.policyVersion >= 1 && data.policyVersion <= 100000000 &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 200)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /theme_policy/{policyId} {
+      allow get: if isValidId(policyId) && isSignedIn();
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidId(policyId) && hasSectionPermission('themes') &&
+        isValidThemePolicy(incoming()) &&
+        incoming().keys().hasAll([
+          'allowUserThemeSelection', 'forceAdminTheme', 'forcedThemeKey',
+          'defaultGuestThemeKey', 'defaultRegisteredThemeKey',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'autoSeasonalEnabled', 'globalHijriOffsetDays',
+          'previousThemeKey', 'policyVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'allowUserThemeSelection', 'forceAdminTheme', 'forcedThemeKey',
+          'defaultGuestThemeKey', 'defaultRegisteredThemeKey',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'autoSeasonalEnabled', 'globalHijriOffsetDays',
+          'previousThemeKey', 'policyVersion', 'updatedByEmail',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(policyId) && hasSectionPermission('themes') &&
+        isValidThemePolicy(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'allowUserThemeSelection', 'forceAdminTheme', 'forcedThemeKey',
+          'defaultGuestThemeKey', 'defaultRegisteredThemeKey',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'autoSeasonalEnabled', 'globalHijriOffsetDays',
+          'previousThemeKey', 'policyVersion', 'updatedByEmail',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(policyId) && hasSectionPermission('themes');
+    }
+
+    // ---- Central Global Published Theme (public get for guests & signed-in users) ----
+
+    function isValidGlobalPublishedTheme(data) {
+      return data.isPublished is bool &&
+        data.publishedThemeKey is string && data.publishedThemeKey.size() >= 1 && data.publishedThemeKey.size() <= 60 &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 100 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
+        (!('greetingAr' in data) || (data.greetingAr is string && data.greetingAr.size() <= 220)) &&
+        (!('greetingEn' in data) || (data.greetingEn is string && data.greetingEn.size() <= 220)) &&
+        isValidHexColor(data.primaryHex) &&
+        isValidHexColor(data.secondaryHex) &&
+        isValidHexColor(data.backgroundLightHex) &&
+        isValidHexColor(data.backgroundDarkHex) &&
+        isValidHexColor(data.textPrimaryLightHex) &&
+        isValidHexColor(data.textPrimaryDarkHex) &&
+        (!('cardSurfaceLightHex' in data) || (data.cardSurfaceLightHex is string && (data.cardSurfaceLightHex == '' || isValidHexColor(data.cardSurfaceLightHex)))) &&
+        (!('cardSurfaceDarkHex' in data) || (data.cardSurfaceDarkHex is string && (data.cardSurfaceDarkHex == '' || isValidHexColor(data.cardSurfaceDarkHex)))) &&
+        isValidHexColor(data.heroStartHex) &&
+        isValidHexColor(data.heroEndHex) &&
+        data.motifStyle in ['none', 'crescent_lanterns', 'stars_geometric', 'kaaba_rays', 'mosque_arch', 'olive_minimal'] &&
+        data.navStyle in ['classic', 'floating_pill', 'accent_bar'] &&
+        data.fontFamilyKey in ['cairo', 'amiri', 'scheherazade'] &&
+        data.fontScale is number && data.fontScale >= 0.85 && data.fontScale <= 1.35 &&
+        data.fontWeightKey in ['normal', 'medium', 'bold'] &&
+        data.iconStyle in ['rounded', 'outlined', 'classic'] &&
+        data.animationStyle in ['gentle', 'sparkles', 'crescent_glow', 'none'] &&
+        data.cardStyle in ['rounded', 'elevated', 'bordered'] &&
+        data.cornerRadiusDp is int && data.cornerRadiusDp >= 8 && data.cornerRadiusDp <= 32 &&
+        data.cardElevationDp is int && data.cardElevationDp >= 0 && data.cardElevationDp <= 12 &&
+        data.cardOpacity is number && data.cardOpacity >= 0.75 && data.cardOpacity <= 1.0 &&
+        (!('mushafBgHex' in data) || (data.mushafBgHex is string && (data.mushafBgHex == '' || isValidHexColor(data.mushafBgHex)))) &&
+        (!('prayerCardAccentHex' in data) || (data.prayerCardAccentHex is string && (data.prayerCardAccentHex == '' || isValidHexColor(data.prayerCardAccentHex)))) &&
+        data.preferredDarkMode in ['follow', 'light', 'dark'] &&
+        (!('bannerImageUrl' in data) || isValidHttpsUrlOrEmpty(data.bannerImageUrl)) &&
+        (!('logoUrl' in data) || isValidHttpsUrlOrEmpty(data.logoUrl)) &&
+        data.allowUserThemeSelection is bool &&
+        data.autoSeasonalEnabled is bool &&
+        data.separateMushafThemeEnabled is bool &&
+        data.mushafThemeKey is string && data.mushafThemeKey.size() >= 1 && data.mushafThemeKey.size() <= 60 &&
+        data.globalHijriOffsetDays is int && data.globalHijriOffsetDays >= -2 && data.globalHijriOffsetDays <= 2 &&
+        data.previousThemeKey is string && data.previousThemeKey.size() <= 60 &&
+        (!('previousThemeJson' in data) || (data.previousThemeJson is string && data.previousThemeJson.size() <= 6000)) &&
+        data.themeVersion is int && data.themeVersion >= 1 && data.themeVersion <= 100000000 &&
+        (!('publishedByEmail' in data) || (data.publishedByEmail is string && data.publishedByEmail.size() <= 200)) &&
+        (!('publishedAt' in data) || isValidTimestamp(data.publishedAt)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /app_settings/{settingId} {
+      // Strictly allow single-doc read on the published global theme for guests & signed-in users.
+      allow get: if isValidId(settingId) && settingId == 'theme';
+      allow list: if false;
+
+      allow create: if isSignedIn() && isValidId(settingId) && settingId == 'theme' &&
+        hasSectionPermission('themes') &&
+        isValidGlobalPublishedTheme(incoming()) &&
+        incoming().keys().hasAll([
+          'isPublished', 'publishedThemeKey', 'nameAr', 'nameEn',
+          'primaryHex', 'secondaryHex', 'backgroundLightHex', 'backgroundDarkHex',
+          'textPrimaryLightHex', 'textPrimaryDarkHex', 'heroStartHex', 'heroEndHex',
+          'motifStyle', 'navStyle', 'fontFamilyKey', 'fontScale', 'fontWeightKey',
+          'iconStyle', 'animationStyle', 'cardStyle', 'cornerRadiusDp',
+          'cardElevationDp', 'cardOpacity', 'preferredDarkMode',
+          'allowUserThemeSelection', 'autoSeasonalEnabled',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'globalHijriOffsetDays', 'previousThemeKey', 'themeVersion',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'isPublished', 'publishedThemeKey', 'nameAr', 'nameEn',
+          'greetingAr', 'greetingEn', 'primaryHex', 'secondaryHex',
+          'backgroundLightHex', 'backgroundDarkHex', 'textPrimaryLightHex', 'textPrimaryDarkHex',
+          'cardSurfaceLightHex', 'cardSurfaceDarkHex', 'heroStartHex', 'heroEndHex',
+          'motifStyle', 'navStyle', 'fontFamilyKey', 'fontScale', 'fontWeightKey',
+          'iconStyle', 'animationStyle', 'cardStyle', 'cornerRadiusDp',
+          'cardElevationDp', 'cardOpacity', 'mushafBgHex', 'prayerCardAccentHex',
+          'preferredDarkMode', 'bannerImageUrl', 'logoUrl',
+          'allowUserThemeSelection', 'autoSeasonalEnabled',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'globalHijriOffsetDays', 'previousThemeKey', 'previousThemeJson',
+          'themeVersion', 'publishedByEmail', 'publishedAt', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() && isValidId(settingId) && settingId == 'theme' &&
+        hasSectionPermission('themes') &&
+        isValidGlobalPublishedTheme(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isPublished', 'publishedThemeKey', 'nameAr', 'nameEn',
+          'greetingAr', 'greetingEn', 'primaryHex', 'secondaryHex',
+          'backgroundLightHex', 'backgroundDarkHex', 'textPrimaryLightHex', 'textPrimaryDarkHex',
+          'cardSurfaceLightHex', 'cardSurfaceDarkHex', 'heroStartHex', 'heroEndHex',
+          'motifStyle', 'navStyle', 'fontFamilyKey', 'fontScale', 'fontWeightKey',
+          'iconStyle', 'animationStyle', 'cardStyle', 'cornerRadiusDp',
+          'cardElevationDp', 'cardOpacity', 'mushafBgHex', 'prayerCardAccentHex',
+          'preferredDarkMode', 'bannerImageUrl', 'logoUrl',
+          'allowUserThemeSelection', 'autoSeasonalEnabled',
+          'separateMushafThemeEnabled', 'mushafThemeKey',
+          'globalHijriOffsetDays', 'previousThemeKey', 'previousThemeJson',
+          'themeVersion', 'publishedByEmail', 'publishedAt', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
