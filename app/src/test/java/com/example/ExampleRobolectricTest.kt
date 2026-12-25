@@ -17,8 +17,8 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     org.junit.Assert.assertTrue(
-      "Expected Noor Al-Quran app name, got: $appName",
-      appName == "نور القرآن" || appName == "Noor Al-Quran"
+      "Expected Noor Al-Hijrain app name, got: $appName",
+      appName == "نور الهجرين" || appName == "Noor Al-Hijrain"
     )
   }
 }

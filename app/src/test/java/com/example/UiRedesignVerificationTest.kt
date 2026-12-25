@@ -129,7 +129,7 @@ class UiRedesignVerificationTest {
                         isAr = true,
                         configVersion = 7L,
                         reciterCount = 12,
-                        radioCount = 24,
+                        radioCount = 19,
                         openReportsCount = 2,
                         visibleSections = AdminSection.entries,
                         onSelectSection = { selected = it }
@@ -140,7 +140,7 @@ class UiRedesignVerificationTest {
         composeRule.onNodeWithTag("admin_executive_hub").assertIsDisplayed()
         composeRule.onNodeWithText("v7").assertIsDisplayed()
         composeRule.onNodeWithText("12").assertIsDisplayed()
-        composeRule.onNodeWithText("24").assertIsDisplayed()
+        composeRule.onNodeWithText("19").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_executive_hub")
             .performScrollToNode(hasTestTag("admin_tab_reciters"))
         composeRule.onNodeWithTag("admin_tab_reciters").performClick()

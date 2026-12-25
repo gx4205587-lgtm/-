@@ -106,14 +106,15 @@ class GuestModeRobolectricTest {
             juz = 3,
             note = "آية الكرسي"
         )
+        val today = repo1.todayKey()
         repo1.saveAzkarProgress(
             zikrId = "morning_1",
             category = "morning",
             count = 3,
             target = 3,
-            dateKey = "2026-12-15"
+            dateKey = today
         )
-        repo1.logReadingProgress(addedPages = 5, addedAyahs = 40, dateKey = "2026-12-15")
+        repo1.logReadingProgress(addedPages = 5, addedAyahs = 40, dateKey = today)
         repo1.saveQuizResult(
             surahNumber = 67,
             surahNameAr = "الملك",
@@ -151,7 +152,7 @@ class GuestModeRobolectricTest {
 
             assertEquals(3L, azkar["morning_1"]?.count)
             assertEquals(1, logs.size)
-            assertEquals("2026-12-15", logs.first().dateKey)
+            assertEquals(today, logs.first().dateKey)
             assertEquals(5L, logs.first().pagesRead)
 
             assertEquals(1, quizzes.size)
@@ -171,8 +172,9 @@ class GuestModeRobolectricTest {
             val repo = GuestUserRepository(db.guestUserDao())
             repo.ensureInitialized("ar")
 
+            val today = repo.todayKey()
             repo.logReadingProgress(addedPages = 2, addedAyahs = 20, dateKey = "2026-12-14")
-            repo.logReadingProgress(addedPages = 3, addedAyahs = 30, dateKey = "2026-12-15")
+            repo.logReadingProgress(addedPages = 3, addedAyahs = 30, dateKey = today)
             val profile = repo.profileFlow.first()
             assertEquals(5L, profile.totalPagesRead)
             assertEquals(3L, profile.pagesReadToday)

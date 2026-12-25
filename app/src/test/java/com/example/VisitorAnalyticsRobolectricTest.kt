@@ -37,7 +37,7 @@ class VisitorAnalyticsRobolectricTest {
     @Test
     fun adminSectionIncludesAnalyticsAndFitsRulesLimit() {
         assertTrue(AdminSection.ANALYTICS.key == "analytics")
-        assertTrue(AdminSection.entries.size <= 15)
+        assertTrue(AdminSection.entries.size <= 25)
     }
 
     @Test

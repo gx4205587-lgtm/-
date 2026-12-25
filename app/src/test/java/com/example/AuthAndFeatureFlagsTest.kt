@@ -269,24 +269,34 @@ class AuthAndFeatureFlagsTest {
 
     @Test
     fun authScreenValidatesEmailAndShowsHonestNoticeWithoutFakeSuccess() {
-        var authed = false
-        var backClicked = false
-        composeRule.setContent {
-            NoorAlQuranTheme {
-                AuthScreen(
-                    onAuthSuccess = { authed = true },
-                    onBack = { backClicked = true },
-                    initialMode = AuthFormMode.SIGN_IN
-                )
+        val prevConfig = com.example.model.BrandLogoStore.config.value
+        val tmpFile = java.io.File.createTempFile("brand_logo_auth_test", ".json").apply { deleteOnExit() }
+        com.example.model.BrandLogoStore.initForTest(
+            tmpFile,
+            prevConfig.copy(repeatCalmly = false)
+        )
+        try {
+            var authed = false
+            var backClicked = false
+            composeRule.setContent {
+                NoorAlQuranTheme {
+                    AuthScreen(
+                        onAuthSuccess = { authed = true },
+                        onBack = { backClicked = true },
+                        initialMode = AuthFormMode.SIGN_IN
+                    )
+                }
             }
-        }
-        composeRule.onNodeWithTag("auth_email_input").performScrollTo().performTextInput("test@example.com")
-        composeRule.onNodeWithTag("auth_password_input").performScrollTo().performTextInput("password123")
-        composeRule.onNodeWithTag("auth_email_submit_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("auth_info_banner").performScrollTo().assertIsDisplayed()
-        assertFalse(authed)
+            composeRule.onNodeWithTag("auth_email_input").performScrollTo().performTextInput("test@example.com")
+            composeRule.onNodeWithTag("auth_password_input").performScrollTo().performTextInput("password123")
+            composeRule.onNodeWithTag("auth_email_submit_btn").performScrollTo().performClick()
+            composeRule.onNodeWithTag("auth_info_banner").performScrollTo().assertIsDisplayed()
+            assertFalse(authed)
 
-        composeRule.onNodeWithTag("continue_as_guest_button").performScrollTo().performClick()
-        assertTrue(backClicked)
+            composeRule.onNodeWithTag("continue_as_guest_button").performScrollTo().performClick()
+            assertTrue(backClicked)
+        } finally {
+            com.example.model.BrandLogoStore.applyLocal(prevConfig)
+        }
     }
 }
